@@ -1,0 +1,380 @@
+/* ── Design tokens ──────────────────────────────────────────────── */
+:root {
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --surface-2: #232322;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --ink-3: #898781;
+    --hairline: rgba(255, 255, 255, 0.10);
+    --grid: #2c2c2a;
+    --blue: #3987e5;
+    --blue-soft: #86b6ef;
+    --orange: #d95926;
+    --aqua: #199e70;
+    --yellow: #c98500;
+    --red: #e66767;
+    --radius: 12px;
+    --font-ui: 'Golos Text', system-ui, sans-serif;
+    --font-display: 'Unbounded', 'Golos Text', sans-serif;
+    --font-mono: 'JetBrains Mono', Consolas, monospace;
+    --mud-typography-default-family: 'Golos Text', system-ui, sans-serif;
+}
+
+html, body {
+    font-family: var(--font-ui);
+    background: var(--page);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ── Page header ────────────────────────────────────────────────── */
+.page-header {
+    margin-bottom: 28px;
+}
+
+.page-header .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 8px;
+}
+
+.page-header h1 {
+    font-family: var(--font-display);
+    font-size: 27px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--ink);
+    margin: 0 0 10px;
+    outline: none;
+}
+
+.page-header .subtitle {
+    font-size: 14px;
+    color: var(--ink-2);
+    max-width: 64ch;
+}
+
+/* ── KPI tiles ──────────────────────────────────────────────────── */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+@media (max-width: 1100px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.kpi-grid.kpi-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+    .kpi-grid.kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.stat-tile {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 16px 18px 14px;
+    min-width: 0;
+}
+
+.stat-tile .label {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    margin-bottom: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stat-tile .value {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.15;
+}
+
+.stat-tile .value .unit {
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--ink-2);
+    margin-left: 3px;
+}
+
+.stat-tile .caption {
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-top: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stat-tile .delta-up {
+    color: var(--red);
+    font-weight: 500;
+}
+
+/* ── Filter bar ─────────────────────────────────────────────────── */
+.filter-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin-bottom: 20px;
+}
+
+.filter-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.filter-row .period-select {
+    width: 230px;
+    flex: none;
+}
+
+.season-group {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.season-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color .15s, background .15s, border-color .15s;
+}
+
+.season-btn:hover {
+    color: var(--ink-2);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.season-btn.on {
+    color: var(--ink);
+    border-color: rgba(255, 255, 255, 0.22);
+    background: var(--surface-2);
+}
+
+.season-btn .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    opacity: 0.3;
+    transition: opacity .15s;
+}
+
+.season-btn.on .dot {
+    opacity: 1;
+}
+
+.filter-card .day-count {
+    font-size: 13px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    margin-left: auto;
+}
+
+.filter-card .day-count strong {
+    font-family: var(--font-mono);
+    color: var(--ink-2);
+    font-weight: 500;
+}
+
+/* ── Chart cards ────────────────────────────────────────────────── */
+.chart-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 18px 18px 8px;
+    height: 100%;
+}
+
+.chart-card .chart-title {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.3;
+}
+
+.chart-card .chart-subtitle {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    margin-top: 2px;
+    margin-bottom: 6px;
+}
+
+/* ── Tables ─────────────────────────────────────────────────────── */
+.data-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 18px;
+    height: 100%;
+}
+
+.data-table {
+    background: transparent !important;
+}
+
+.data-table table {
+    background: transparent !important;
+}
+
+.data-table th {
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3) !important;
+    border-bottom: 1px solid var(--grid) !important;
+    padding: 8px 12px !important;
+    white-space: nowrap;
+}
+
+.data-table td {
+    font-size: 13.5px !important;
+    color: var(--ink-2) !important;
+    border-bottom: 1px solid var(--grid) !important;
+    padding: 7px 12px !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.data-table tr:last-child td {
+    border-bottom: none !important;
+}
+
+.data-table td.num {
+    color: var(--ink) !important;
+    font-weight: 500;
+}
+
+.data-table td.mono {
+    font-family: var(--font-mono);
+    font-size: 12.5px !important;
+}
+
+.swatch {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: baseline;
+}
+
+/* ── Tabs: segmented control ────────────────────────────────────── */
+.dash-tabs .mud-tabs-tabbar {
+    background: transparent !important;
+    border-bottom: none;
+    margin-bottom: 20px;
+    min-height: 0;
+}
+
+.dash-tabs .mud-tabs-tabbar-inner {
+    min-height: 0;
+}
+
+.dash-tabs .mud-tabs-tabbar-content {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+}
+
+.dash-tabs .mud-tabs-tabbar-wrapper {
+    display: inline-flex !important;
+    flex: none !important;
+    gap: 4px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: 4px;
+    width: fit-content !important;
+}
+
+.dash-tabs .mud-tab {
+    font-size: 14px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink-3);
+    min-width: 0 !important;
+    width: auto !important;
+    flex: none !important;
+    min-height: 0;
+    height: 36px;
+    padding: 0 18px;
+    border-radius: 999px;
+    transition: color .15s, background .15s;
+}
+
+.dash-tabs .mud-tab:hover {
+    color: var(--ink-2);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.dash-tabs .mud-tab.mud-tab-active {
+    color: var(--ink);
+    background: var(--surface-2);
+}
+
+.dash-tabs .mud-tab-slider {
+    display: none;
+}
+
+/* ── Footer ─────────────────────────────────────────────────────── */
+.page-footer {
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid var(--grid);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    text-align: center;
+}
+
+/* ── Plotly cleanup ─────────────────────────────────────────────── */
+.js-plotly-plot .plotly .modebar {
+    display: none !important;
+}
+
+/* ── ASCII snow layer ───────────────────────────────────────────── */
+#ascii-snow {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.mud-layout {
+    position: relative;
+    z-index: 1;
+}

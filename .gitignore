@@ -1,0 +1,15 @@
+# .NET build output
+bin/
+obj/
+publish/
+*.user
+.vs/
+
+# Local tooling
+.playwright-mcp/
+.claude/settings.local.json
+
+# Local artifacts / scratch
+*.zip
+heatmap*.png
+wasm-check.jpeg

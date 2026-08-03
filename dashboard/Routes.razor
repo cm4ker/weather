@@ -1,0 +1,41 @@
+<MudThemeProvider Theme="_theme" IsDarkMode="true" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<Router AppAssembly="@typeof(Routes).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <p>Страница не найдена</p>
+        </LayoutView>
+    </NotFound>
+</Router>
+
+@code {
+    private MudTheme _theme = new()
+    {
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#3987e5",
+            Secondary = "#d95926",
+            Background = "#0d0d0d",
+            Surface = "#1a1a19",
+            AppbarBackground = "#0d0d0d",
+            DrawerBackground = "#1a1a19",
+            TextPrimary = "#ffffff",
+            TextSecondary = "#c3c2b7",
+            TextDisabled = "#898781",
+            ActionDefault = "#898781",
+            LinesDefault = "#2c2c2a",
+            LinesInputs = "#383835",
+            Divider = "#2c2c2a",
+            TableLines = "#2c2c2a",
+            HoverOpacity = 0.06
+        }
+    };
+}

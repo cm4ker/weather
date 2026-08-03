@@ -1,0 +1,1199 @@
+@page "/"
+@inject WeatherDataService DataService
+
+<PageTitle>Климат Омска · 1940–@(_lastDate.Year)</PageTitle>
+
+@if (_loadError is not null)
+{
+    <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-8">
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
+            Не удалось загрузить данные: @_loadError
+        </MudAlert>
+    </MudContainer>
+}
+else if (!_loaded)
+{
+    <MudContainer MaxWidth="MaxWidth.Medium" Class="d-flex justify-center align-center" Style="height: 80vh;">
+        <MudStack AlignItems="AlignItems.Center" Spacing="4">
+            <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" />
+            <MudText Typo="Typo.body1" Style="color: var(--ink-2);">Загрузка данных…</MudText>
+        </MudStack>
+    </MudContainer>
+}
+else
+{
+    <header class="page-header">
+        <div class="eyebrow">Омск · 54.99° с.ш., 73.32° в.д.</div>
+        <h1>Климат Омска</h1>
+        <div class="subtitle">
+            Ежедневные наблюдения с 1 января 1940 по @RuDate(_lastDate) —
+            @DataService.Records.Count.ToString("N0") дней по архиву Open-Meteo.
+        </div>
+    </header>
+
+    <!-- KPI -->
+    <div class="kpi-grid">
+        <div class="stat-tile">
+            <div class="label">Средняя температура</div>
+            <div class="value">@_avgTemp.ToString("+0.0;−0.0;0.0")<span class="unit">°C</span></div>
+            <div class="caption">за выбранный период</div>
+        </div>
+        <div class="stat-tile">
+            <div class="label">Абсолютный максимум</div>
+            <div class="value">@_maxTemp.ToString("+0.0")<span class="unit">°C</span></div>
+            <div class="caption">@_maxTempDate</div>
+        </div>
+        <div class="stat-tile">
+            <div class="label">Абсолютный минимум</div>
+            <div class="value">@_minTemp.ToString("+0.0;−0.0;0.0")<span class="unit">°C</span></div>
+            <div class="caption">@_minTempDate</div>
+        </div>
+        <div class="stat-tile">
+            <div class="label">Осадки</div>
+            <div class="value">@_precipPerYear.ToString("0")<span class="unit">мм/год</span></div>
+            <div class="caption">в среднем за год</div>
+        </div>
+        <div class="stat-tile">
+            <div class="label">Ветер</div>
+            <div class="value">@_avgWind.ToString("0.0")<span class="unit">м/с</span></div>
+            <div class="caption">дневной максимум, в среднем</div>
+        </div>
+        <div class="stat-tile">
+            <div class="label">Тренд температуры</div>
+            <div class="value @(_warming > 0 ? "delta-up" : "")">@_warming.ToString("+0.00;−0.00")<span class="unit">°C</span></div>
+            <div class="caption">за 10 лет, линейный тренд</div>
+        </div>
+    </div>
+
+    <!-- Фильтры -->
+    <div class="filter-card">
+        <div class="filter-row">
+            <div class="period-select">
+                <MudSelect T="string" Label="Период" Value="_selectedPeriod" ValueChanged="OnPeriodChanged" Variant="Variant.Outlined" Dense="true" Margin="MudBlazor.Margin.Dense">
+                    <MudSelectItem Value="@("all")">Все данные</MudSelectItem>
+                    <MudSelectItem Value="@("last5")">Последние 5 лет</MudSelectItem>
+                    <MudSelectItem Value="@("last10")">Последние 10 лет</MudSelectItem>
+                    <MudSelectItem Value="@("last30")">Последние 30 лет</MudSelectItem>
+                    <MudSelectItem Value="@("1940s")">1940-е</MudSelectItem>
+                    <MudSelectItem Value="@("1950s")">1950-е</MudSelectItem>
+                    <MudSelectItem Value="@("1960s")">1960-е</MudSelectItem>
+                    <MudSelectItem Value="@("1970s")">1970-е</MudSelectItem>
+                    <MudSelectItem Value="@("1980s")">1980-е</MudSelectItem>
+                    <MudSelectItem Value="@("1990s")">1990-е</MudSelectItem>
+                    <MudSelectItem Value="@("2000s")">2000-е</MudSelectItem>
+                    <MudSelectItem Value="@("2010s")">2010-е</MudSelectItem>
+                    <MudSelectItem Value="@("2020s")">2020-е</MudSelectItem>
+                    <MudSelectItem Value="@("ussr")">СССР (1940–1991)</MudSelectItem>
+                    <MudSelectItem Value="@("russia")">Россия (1992+)</MudSelectItem>
+                </MudSelect>
+            </div>
+            <div class="season-group">
+                @foreach (var season in SeasonNames)
+                {
+                    <button type="button"
+                            class="season-btn @(_selectedSeasons.Contains(season) ? "on" : "")"
+                            @onclick="() => ToggleSeason(season)">
+                        <span class="dot" style="background: @SeasonColor(season);"></span>@season
+                    </button>
+                }
+            </div>
+            <div class="day-count">в выборке&nbsp;<strong>@_filteredCount.ToString("N0")</strong>&nbsp;дней</div>
+        </div>
+    </div>
+
+    <!-- Вкладки -->
+    <MudTabs Elevation="0" Class="dash-tabs" Centered="true" ApplyEffectsToContainer="true">
+        <MudTabPanel Text="Тренды">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Климатические полосы</div>
+                        <div class="chart-subtitle">отклонение среднегодовой температуры от нормы 1961–1990, °C</div>
+                        <PlotlyChart @ref="_stripesChart" Data="_stripesData" Layout="_stripesLayout" Config="_config" Style="height: 150px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Среднегодовая температура</div>
+                        <div class="chart-subtitle">°C · линейный тренд @_warming.ToString("+0.00;−0.00") °C за десятилетие</div>
+                        <PlotlyChart @ref="_trendChart" Data="_trendData" Layout="_trendLayout" Config="_config" Style="height: 380px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Температура по десятилетиям</div>
+                        <div class="chart-subtitle">средняя за десятилетие, °C</div>
+                        <PlotlyChart @ref="_decadeChart" Data="_decadeData" Layout="_decadeLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Годовые экстремумы</div>
+                        <div class="chart-subtitle">самый жаркий и самый холодный день каждого года, °C</div>
+                        <PlotlyChart @ref="_extremesChart" Data="_extremesData" Layout="_extremesLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Экстремальные дни</div>
+                        <div class="chart-subtitle">число дней с жарой ≥ +30 °C и морозом ≤ −30 °C за год</div>
+                        <PlotlyChart @ref="_extremeDaysChart" Data="_extremeDaysData" Layout="_extremeDaysLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Распределение температур</div>
+                        <div class="chart-subtitle">доля дней по среднесуточной температуре, шаг 2 °C</div>
+                        <PlotlyChart @ref="_histChart" Data="_histData" Layout="_histLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Рекорды">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <div class="kpi-grid kpi-4">
+                        <div class="stat-tile">
+                            <div class="label">Самый суровый день</div>
+                            <div class="value">@_harshestFeels.ToString("+0.0;−0.0;0.0")<span class="unit">°C</span></div>
+                            <div class="caption">по ощущению · @_harshestFeelsDate</div>
+                        </div>
+                        <div class="stat-tile">
+                            <div class="label">Самая тёплая ночь</div>
+                            <div class="value">@_hottestNight.ToString("+0.0;−0.0;0.0")<span class="unit">°C</span></div>
+                            <div class="caption">суточный минимум · @_hottestNightDate</div>
+                        </div>
+                        <div class="stat-tile">
+                            <div class="label">Самый дождливый день</div>
+                            <div class="value">@_wettestDay.ToString("0")<span class="unit">мм</span></div>
+                            <div class="caption">@_wettestDayDate</div>
+                        </div>
+                        <div class="stat-tile">
+                            <div class="label">Самый сильный порыв</div>
+                            <div class="value">@_strongestGust.ToString("0.0")<span class="unit">м/с</span></div>
+                            <div class="caption">@_strongestGustDate</div>
+                        </div>
+                    </div>
+                </MudItem>
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Абсолютные рекорды по месяцам</div>
+                        <div class="chart-subtitle">максимум и минимум за всю историю наблюдений, °C</div>
+                        <PlotlyChart @ref="_monthlyRecordsChart" Data="_monthlyRecordsData" Layout="_monthlyRecordsLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="data-card">
+                        <div class="chart-title">Самые жаркие дни</div>
+                        <div class="chart-subtitle mb-2">топ-10 за период</div>
+                        <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Дата</th>
+                                    <th style="text-align: right;">Макс, °C</th>
+                                    <th>Погода</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in _hottestDays)
+                                {
+                                    <tr>
+                                        <td class="mono">@r.Date.ToString("dd.MM.yyyy")</td>
+                                        <td class="num mono" style="text-align: right;"><span class="swatch" style="background: var(--red);"></span>@r.TempMaxC?.ToString("+0.0")</td>
+                                        <td>@r.WmoDesc</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="data-card">
+                        <div class="chart-title">Самые холодные дни</div>
+                        <div class="chart-subtitle mb-2">топ-10 за период</div>
+                        <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Дата</th>
+                                    <th style="text-align: right;">Мин, °C</th>
+                                    <th>Погода</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in _coldestDays)
+                                {
+                                    <tr>
+                                        <td class="mono">@r.Date.ToString("dd.MM.yyyy")</td>
+                                        <td class="num mono" style="text-align: right;"><span class="swatch" style="background: var(--blue);"></span>@r.TempMinC?.ToString("+0.0;−0.0;0.0")</td>
+                                        <td>@r.WmoDesc</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Сезонность">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Типичные температуры по месяцам</div>
+                        <div class="chart-subtitle">средний максимум, среднее и средний минимум, °C</div>
+                        <PlotlyChart @ref="_monthlyClimateChart" Data="_monthlyClimateData" Layout="_monthlyClimateLayout" Config="_config" Style="height: 380px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Динамика сезонов</div>
+                        <div class="chart-subtitle">средняя температура сезона по годам, °C</div>
+                        <PlotlyChart @ref="_seasonTrendsChart" Data="_seasonTrendsData" Layout="_seasonTrendsLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="data-card">
+                        <div class="chart-title">Статистика по сезонам</div>
+                        <div class="chart-subtitle mb-2">за выбранный период</div>
+                        <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Сезон</th>
+                                    <th style="text-align: right;">Средняя, °C</th>
+                                    <th style="text-align: right;">Мин, °C</th>
+                                    <th style="text-align: right;">Макс, °C</th>
+                                    <th style="text-align: right;">Осадки, мм</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in _seasonStats)
+                                {
+                                    <tr>
+                                        <td><span class="swatch" style="background: @SeasonColor(s.Season);"></span>@s.Season</td>
+                                        <td class="num mono" style="text-align: right;">@s.AvgTemp.ToString("+0.0;−0.0;0.0")</td>
+                                        <td class="mono" style="text-align: right;">@s.MinTemp.ToString("+0.0;−0.0;0.0")</td>
+                                        <td class="mono" style="text-align: right;">@s.MaxTemp.ToString("+0.0")</td>
+                                        <td class="mono" style="text-align: right;">@s.TotalPrecip.ToString("N0")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Осадки">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Годовые осадки</div>
+                        <div class="chart-subtitle">дождь и снег в водном эквиваленте, мм</div>
+                        <PlotlyChart @ref="_precipChart" Data="_precipData" Layout="_precipLayout" Config="_config" Style="height: 380px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Снежные зимы</div>
+                        <div class="chart-subtitle">сумма снегопадов за сезон июль–июнь, см</div>
+                        <PlotlyChart @ref="_snowChart" Data="_snowData" Layout="_snowLayout" Config="_config" Style="height: 320px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Осадки по месяцам</div>
+                        <div class="chart-subtitle">среднесуточные, мм</div>
+                        <PlotlyChart @ref="_monthlyPrecipChart" Data="_monthlyPrecipData" Layout="_monthlyPrecipLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Типы погоды</div>
+                        <div class="chart-subtitle">число дней по классификации WMO</div>
+                        <PlotlyChart @ref="_weatherTypesChart" Data="_weatherTypesData" Layout="_weatherTypesLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Ветер">
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Роза ветров</div>
+                        <div class="chart-subtitle">число дней с преобладающим направлением</div>
+                        <PlotlyChart @ref="_windRoseChart" Data="_windRoseData" Layout="_windRoseLayout" Config="_config" Style="height: 380px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Ветер по месяцам</div>
+                        <div class="chart-subtitle">средняя скорость и порывы, м/с</div>
+                        <PlotlyChart @ref="_windMonthlyChart" Data="_windMonthlyData" Layout="_windMonthlyLayout" Config="_config" Style="height: 380px;" />
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Солнце">
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Солнечная радиация</div>
+                        <div class="chart-subtitle">суммарная коротковолновая за день, в среднем по месяцам, МДж/м²</div>
+                        <PlotlyChart @ref="_solarChart" Data="_solarData" Layout="_solarLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div class="chart-card">
+                        <div class="chart-title">Испаряемость</div>
+                        <div class="chart-subtitle">эталонная эвапотранспирация FAO за день, в среднем по месяцам, мм</div>
+                        <PlotlyChart @ref="_evapChart" Data="_evapData" Layout="_evapLayout" Config="_config" Style="height: 330px;" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12">
+                    <div class="chart-card">
+                        <div class="chart-title">Ясные и пасмурные дни</div>
+                        <div class="chart-subtitle">число дней за год по коду погоды WMO</div>
+                        <PlotlyChart @ref="_clearDaysChart" Data="_clearDaysData" Layout="_clearDaysLayout" Config="_config" Style="height: 360px;" />
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Календарь">
+            <div class="chart-card">
+                <div class="chart-title">Климатическая норма</div>
+                <div class="chart-subtitle">средняя температура каждого дня года за выбранный период, °C</div>
+                <PlotlyChart @ref="_heatmapChart" Data="_heatmapData" Layout="_heatmapLayout" Config="_config" Style="height: 600px;" />
+            </div>
+        </MudTabPanel>
+    </MudTabs>
+
+    <footer class="page-footer">
+        Данные: Open-Meteo Archive API · Омск, 54.99° с.ш., 73.32° в.д. · 1 января 1940 — @RuDate(_lastDate)
+    </footer>
+}
+
+@code {
+    private bool _loaded = false;
+    private string? _loadError;
+    private string _selectedPeriod = "all";
+    private static readonly string[] SeasonNames = { "Зима", "Весна", "Лето", "Осень" };
+    private HashSet<string> _selectedSeasons = new(SeasonNames);
+
+    // Палитра (dark-mode шаги, валидированы на поверхности #1a1a19)
+    private const string Ink = "#ffffff";
+    private const string Ink2 = "#c3c2b7";
+    private const string Ink3 = "#898781";
+    private const string Grid = "#2c2c2a";
+    private const string Baseline = "#383835";
+    private const string Blue = "#3987e5";
+    private const string BlueSoft = "#86b6ef";
+    private const string Orange = "#d95926";
+    private const string Aqua = "#199e70";
+    private const string Yellow = "#c98500";
+    private const string Red = "#e66767";
+
+    // Метрики
+    private double _avgTemp, _maxTemp, _minTemp, _precipPerYear, _avgWind, _warming;
+    private string _maxTempDate = "", _minTempDate = "";
+    private int _filteredCount;
+    private DateOnly _lastDate;
+
+    // Рекорды
+    private List<WeatherRecord> _hottestDays = new();
+    private List<WeatherRecord> _coldestDays = new();
+    private double _harshestFeels, _hottestNight, _wettestDay, _strongestGust;
+    private string _harshestFeelsDate = "", _hottestNightDate = "", _wettestDayDate = "", _strongestGustDate = "";
+    private List<(string Season, double AvgTemp, double MinTemp, double MaxTemp, double TotalPrecip)> _seasonStats = new();
+
+    private Config _config = new() { Responsive = true, DisplayModeBar = Plotly.Blazor.ConfigLib.DisplayModeBarEnum.False, DisplayLogo = false };
+
+    private PlotlyChart? _trendChart, _decadeChart, _extremesChart, _monthlyRecordsChart;
+    private PlotlyChart? _monthlyClimateChart, _seasonTrendsChart, _precipChart, _monthlyPrecipChart;
+    private PlotlyChart? _weatherTypesChart, _windRoseChart, _windMonthlyChart, _heatmapChart;
+    private PlotlyChart? _stripesChart, _extremeDaysChart, _histChart, _snowChart;
+    private PlotlyChart? _solarChart, _evapChart, _clearDaysChart;
+
+    private IList<ITrace> _trendData = new List<ITrace>();
+    private IList<ITrace> _decadeData = new List<ITrace>();
+    private IList<ITrace> _extremesData = new List<ITrace>();
+    private IList<ITrace> _monthlyRecordsData = new List<ITrace>();
+    private IList<ITrace> _monthlyClimateData = new List<ITrace>();
+    private IList<ITrace> _seasonTrendsData = new List<ITrace>();
+    private IList<ITrace> _precipData = new List<ITrace>();
+    private IList<ITrace> _monthlyPrecipData = new List<ITrace>();
+    private IList<ITrace> _weatherTypesData = new List<ITrace>();
+    private IList<ITrace> _windRoseData = new List<ITrace>();
+    private IList<ITrace> _windMonthlyData = new List<ITrace>();
+    private IList<ITrace> _heatmapData = new List<ITrace>();
+    private IList<ITrace> _stripesData = new List<ITrace>();
+    private IList<ITrace> _extremeDaysData = new List<ITrace>();
+    private IList<ITrace> _histData = new List<ITrace>();
+    private IList<ITrace> _snowData = new List<ITrace>();
+    private IList<ITrace> _solarData = new List<ITrace>();
+    private IList<ITrace> _evapData = new List<ITrace>();
+    private IList<ITrace> _clearDaysData = new List<ITrace>();
+
+    private Plotly.Blazor.Layout _trendLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _decadeLayout = MakeLayout();
+    private Plotly.Blazor.Layout _extremesLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _monthlyRecordsLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _monthlyClimateLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _seasonTrendsLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _precipLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _monthlyPrecipLayout = MakeLayout();
+    private Plotly.Blazor.Layout _weatherTypesLayout = MakeLayout();
+    private Plotly.Blazor.Layout _windRoseLayout = MakeLayout();
+    private Plotly.Blazor.Layout _windMonthlyLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _heatmapLayout = MakeLayout();
+    private Plotly.Blazor.Layout _stripesLayout = MakeLayout();
+    private Plotly.Blazor.Layout _extremeDaysLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _histLayout = MakeLayout(legend: true);
+    private Plotly.Blazor.Layout _snowLayout = MakeLayout();
+    private Plotly.Blazor.Layout _solarLayout = MakeLayout();
+    private Plotly.Blazor.Layout _evapLayout = MakeLayout();
+    private Plotly.Blazor.Layout _clearDaysLayout = MakeLayout(legend: true);
+
+    private static readonly string[] Months = { "Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек" };
+    private static readonly string[] MonthsGen = { "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря" };
+
+    private static string RuDate(DateOnly d) => $"{d.Day} {MonthsGen[d.Month - 1]} {d.Year}";
+
+    private static string SeasonColor(string season) => season switch
+    {
+        "Зима" => Blue,
+        "Весна" => Aqua,
+        "Лето" => Orange,
+        _ => Yellow
+    };
+
+    private static Plotly.Blazor.Layout MakeLayout(bool legend = false, bool unifiedHover = true)
+    {
+        return new Plotly.Blazor.Layout
+        {
+            PaperBgColor = "rgba(0,0,0,0)",
+            PlotBgColor = "rgba(0,0,0,0)",
+            Font = new Plotly.Blazor.LayoutLib.Font { Family = "Golos Text, sans-serif", Color = Ink2, Size = 12 },
+            Margin = new Plotly.Blazor.LayoutLib.Margin { T = legend ? 34 : 12, B = 36, L = 46, R = 14 },
+            XAxis = new[] { new XAxis { GridColor = Grid, ZeroLineColor = Baseline, LineColor = Baseline } },
+            YAxis = new[] { new YAxis { GridColor = Grid, ZeroLineColor = Baseline, LineColor = "rgba(0,0,0,0)" } },
+            ShowLegend = legend,
+            Legend = new[]
+            {
+                new Legend
+                {
+                    Orientation = Plotly.Blazor.LayoutLib.LegendLib.OrientationEnum.H,
+                    X = 0m,
+                    Y = 1.16m,
+                    BgColor = "rgba(0,0,0,0)"
+                }
+            },
+            HoverMode = unifiedHover ? Plotly.Blazor.LayoutLib.HoverModeEnum.XUnified : Plotly.Blazor.LayoutLib.HoverModeEnum.Closest,
+            HoverLabel = new Plotly.Blazor.LayoutLib.HoverLabel
+            {
+                BgColor = "#232322",
+                BorderColor = "rgba(255,255,255,0.12)",
+                Font = new Plotly.Blazor.LayoutLib.HoverLabelLib.Font { Family = "JetBrains Mono, monospace", Color = Ink, Size = 12 }
+            }
+        };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await DataService.LoadDataAsync();
+            _lastDate = DataService.Records.Max(r => r.Date);
+            UpdateData();
+            _loaded = true;
+        }
+        catch (Exception ex)
+        {
+            _loadError = ex.Message;
+        }
+    }
+
+    private void OnPeriodChanged(string period)
+    {
+        _selectedPeriod = period;
+        UpdateData();
+    }
+
+    private void ToggleSeason(string season)
+    {
+        if (!_selectedSeasons.Remove(season))
+        {
+            _selectedSeasons.Add(season);
+        }
+        UpdateData();
+    }
+
+    private (DateOnly? from, DateOnly? to) GetPeriodDates()
+    {
+        var maxYear = DataService.Records.Max(r => r.Year);
+        return _selectedPeriod switch
+        {
+            "last5" => (new DateOnly(maxYear - 5, 1, 1), null),
+            "last10" => (new DateOnly(maxYear - 10, 1, 1), null),
+            "last30" => (new DateOnly(maxYear - 30, 1, 1), null),
+            "1940s" => (new DateOnly(1940, 1, 1), new DateOnly(1949, 12, 31)),
+            "1950s" => (new DateOnly(1950, 1, 1), new DateOnly(1959, 12, 31)),
+            "1960s" => (new DateOnly(1960, 1, 1), new DateOnly(1969, 12, 31)),
+            "1970s" => (new DateOnly(1970, 1, 1), new DateOnly(1979, 12, 31)),
+            "1980s" => (new DateOnly(1980, 1, 1), new DateOnly(1989, 12, 31)),
+            "1990s" => (new DateOnly(1990, 1, 1), new DateOnly(1999, 12, 31)),
+            "2000s" => (new DateOnly(2000, 1, 1), new DateOnly(2009, 12, 31)),
+            "2010s" => (new DateOnly(2010, 1, 1), new DateOnly(2019, 12, 31)),
+            "2020s" => (new DateOnly(2020, 1, 1), new DateOnly(2029, 12, 31)),
+            "ussr" => (new DateOnly(1940, 1, 1), new DateOnly(1991, 12, 25)),
+            "russia" => (new DateOnly(1992, 1, 1), null),
+            _ => (null, null)
+        };
+    }
+
+    private void UpdateData()
+    {
+        var (from, to) = GetPeriodDates();
+        var data = DataService.Filter(from, to, _selectedSeasons).ToList();
+        _filteredCount = data.Count;
+
+        if (data.Count == 0) return;
+
+        // Метрики
+        _avgTemp = data.Where(r => r.TempMeanC.HasValue).Average(r => r.TempMeanC!.Value);
+        var hottest = data.Where(r => r.TempMaxC.HasValue).MaxBy(r => r.TempMaxC!.Value);
+        var coldest = data.Where(r => r.TempMinC.HasValue).MinBy(r => r.TempMinC!.Value);
+        _maxTemp = hottest?.TempMaxC ?? 0;
+        _maxTempDate = hottest is null ? "" : RuDate(hottest.Date);
+        _minTemp = coldest?.TempMinC ?? 0;
+        _minTempDate = coldest is null ? "" : RuDate(coldest.Date);
+        var yearCount = data.Select(r => r.Year).Distinct().Count();
+        _precipPerYear = yearCount > 0 ? data.Sum(r => r.PrecipMm ?? 0) / yearCount : 0;
+        _avgWind = data.Where(r => r.WindMaxMs.HasValue).Average(r => r.WindMaxMs!.Value);
+
+        // Тренд
+        var yearlyAvg = DataService.GetYearlyAvgTemp(data).ToList();
+        var trend = DataService.CalculateTrend(yearlyAvg);
+        _warming = trend.Slope * 10;
+
+        // Рекорды
+        _hottestDays = data.Where(r => r.TempMaxC.HasValue).OrderByDescending(r => r.TempMaxC).Take(10).ToList();
+        _coldestDays = data.Where(r => r.TempMinC.HasValue).OrderBy(r => r.TempMinC).Take(10).ToList();
+
+        var harsh = data.Where(r => r.FeelsMinC.HasValue).MinBy(r => r.FeelsMinC!.Value);
+        _harshestFeels = harsh?.FeelsMinC ?? 0;
+        _harshestFeelsDate = harsh is null ? "" : RuDate(harsh.Date);
+        var night = data.Where(r => r.TempMinC.HasValue).MaxBy(r => r.TempMinC!.Value);
+        _hottestNight = night?.TempMinC ?? 0;
+        _hottestNightDate = night is null ? "" : RuDate(night.Date);
+        var wet = data.Where(r => r.PrecipMm.HasValue).MaxBy(r => r.PrecipMm!.Value);
+        _wettestDay = wet?.PrecipMm ?? 0;
+        _wettestDayDate = wet is null ? "" : RuDate(wet.Date);
+        var gust = data.Where(r => r.WindGustsMs.HasValue).MaxBy(r => r.WindGustsMs!.Value);
+        _strongestGust = gust?.WindGustsMs ?? 0;
+        _strongestGustDate = gust is null ? "" : RuDate(gust.Date);
+
+        // Сезонная статистика
+        _seasonStats = data
+            .GroupBy(r => r.Season)
+            .Select(g => (
+                g.Key,
+                g.Where(r => r.TempMeanC.HasValue).Average(r => r.TempMeanC!.Value),
+                g.Where(r => r.TempMinC.HasValue).Min(r => r.TempMinC!.Value),
+                g.Where(r => r.TempMaxC.HasValue).Max(r => r.TempMaxC!.Value),
+                g.Sum(r => r.PrecipMm ?? 0)
+            ))
+            .OrderBy(s => s.Key switch { "Зима" => 0, "Весна" => 1, "Лето" => 2, _ => 3 })
+            .ToList();
+
+        // Графики
+        BuildStripesChart(yearlyAvg);
+        BuildExtremeDaysChart(data);
+        BuildHistogramChart(data);
+        BuildSnowChart(data);
+        BuildSolarChart(data);
+        BuildEvapChart(data);
+        BuildClearDaysChart(data);
+        BuildTrendChart(yearlyAvg, trend);
+        BuildDecadeChart(data);
+        BuildExtremesChart(data);
+        BuildMonthlyRecordsChart(data);
+        BuildMonthlyClimateChart(data);
+        BuildSeasonTrendsChart(data);
+        BuildPrecipChart(data);
+        BuildMonthlyPrecipChart(data);
+        BuildWeatherTypesChart(data);
+        BuildWindRoseChart(data);
+        BuildWindMonthlyChart(data);
+        BuildHeatmapChart(data);
+    }
+
+    private void BuildStripesChart(List<(int Year, double AvgTemp)> yearlyAvg)
+    {
+        if (yearlyAvg.Count == 0) return;
+        var baseline = yearlyAvg.Where(x => x.Year is >= 1961 and <= 1990).ToList();
+        var norm = (baseline.Count >= 10 ? baseline : yearlyAvg).Average(x => x.AvgTemp);
+        var anomalies = yearlyAvg.Select(x => (object)Math.Round(x.AvgTemp - norm, 2)).ToList();
+
+        _stripesData = new List<ITrace>
+        {
+            new HeatMap
+            {
+                Z = new List<object> { anomalies },
+                X = yearlyAvg.Select(x => (object)x.Year).ToList(),
+                Y = new List<object> { "" },
+                ColorScale = "RdBu",
+                ZMid = 0m,
+                ShowScale = false,
+                HoverTemplate = "%{x}: %{z:+.2f} °C<extra></extra>"
+            }
+        };
+        var layout = MakeLayout(unifiedHover: false);
+        layout.Margin = new Plotly.Blazor.LayoutLib.Margin { T = 6, B = 32, L = 10, R = 10 };
+        layout.XAxis![0].ShowGrid = false;
+        layout.YAxis![0].ShowGrid = false;
+        layout.YAxis[0].ShowTickLabels = false;
+        _stripesLayout = layout;
+    }
+
+    private void BuildExtremeDaysChart(List<WeatherRecord> data)
+    {
+        var yearly = data
+            .GroupBy(r => r.Year)
+            .Select(g => (
+                g.Key,
+                Hot: g.Count(r => r.TempMaxC >= 30),
+                Frost: g.Count(r => r.TempMinC <= -30)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        _extremeDaysData = new List<ITrace>
+        {
+            new Scatter
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)x.Hot).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Жара ≥ +30 °C",
+                HoverTemplate = "%{y} дней",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Red, Width = 2 }
+            },
+            new Scatter
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)x.Frost).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Мороз ≤ −30 °C",
+                HoverTemplate = "%{y} дней",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Blue, Width = 2 }
+            }
+        };
+    }
+
+    private void BuildHistogramChart(List<WeatherRecord> data)
+    {
+        var years = data.Select(r => r.Year).Distinct().OrderBy(y => y).ToList();
+        if (years.Count < 4)
+        {
+            _histData = new List<ITrace>();
+            return;
+        }
+
+        var mid = years[years.Count / 2];
+        var early = data.Where(r => r.Year < mid && r.TempMeanC.HasValue).Select(r => (object)r.TempMeanC!.Value).ToList();
+        var late = data.Where(r => r.Year >= mid && r.TempMeanC.HasValue).Select(r => (object)r.TempMeanC!.Value).ToList();
+
+        _histData = new List<ITrace>
+        {
+            new Histogram
+            {
+                X = early,
+                Name = $"{years.First()}–{mid - 1}",
+                HistNorm = Plotly.Blazor.Traces.HistogramLib.HistNormEnum.Probability,
+                XBins = new Plotly.Blazor.Traces.HistogramLib.XBins { Size = 2 },
+                Opacity = 0.55m,
+                HoverTemplate = "%{x} °C: %{y:.1%}",
+                Marker = new Plotly.Blazor.Traces.HistogramLib.Marker { Color = Blue }
+            },
+            new Histogram
+            {
+                X = late,
+                Name = $"{mid}–{years.Last()}",
+                HistNorm = Plotly.Blazor.Traces.HistogramLib.HistNormEnum.Probability,
+                XBins = new Plotly.Blazor.Traces.HistogramLib.XBins { Size = 2 },
+                Opacity = 0.55m,
+                HoverTemplate = "%{x} °C: %{y:.1%}",
+                Marker = new Plotly.Blazor.Traces.HistogramLib.Marker { Color = Red }
+            }
+        };
+        var layout = MakeLayout(legend: true);
+        layout.BarMode = Plotly.Blazor.LayoutLib.BarModeEnum.Overlay;
+        layout.YAxis![0].TickFormat = ".0%";
+        _histLayout = layout;
+    }
+
+    private void BuildSnowChart(List<WeatherRecord> data)
+    {
+        var minYear = data.Min(r => r.Year);
+        var maxYear = data.Max(r => r.Year);
+        var winters = data
+            .Where(r => r.SnowfallCm.HasValue)
+            .GroupBy(r => r.Month >= 7 ? r.Year : r.Year - 1)
+            .Select(g => (Year: g.Key, Sum: g.Sum(r => r.SnowfallCm!.Value)))
+            .Where(x => x.Year >= minYear && x.Year < maxYear)
+            .OrderBy(x => x.Year)
+            .ToList();
+
+        _snowData = new List<ITrace>
+        {
+            new Bar
+            {
+                X = winters.Select(x => (object)x.Year).ToList(),
+                Y = winters.Select(x => (object)Math.Round(x.Sum, 1)).ToList(),
+                TextArray = winters.Select(x => $"зима {x.Year}/{(x.Year + 1) % 100:00}").ToList(),
+                TextPosition = Plotly.Blazor.Traces.BarLib.TextPositionEnum.None,
+                HoverTemplate = "%{text}: %{y:.0f} см<extra></extra>",
+                Marker = new Plotly.Blazor.Traces.BarLib.Marker { Color = BlueSoft }
+            }
+        };
+        var layout = MakeLayout(unifiedHover: false);
+        layout.BarGap = 0.25m;
+        _snowLayout = layout;
+    }
+
+    private void BuildSolarChart(List<WeatherRecord> data)
+    {
+        var monthly = data
+            .Where(r => r.SolarMJm2.HasValue)
+            .GroupBy(r => r.Month)
+            .Select(g => (g.Key, Avg: g.Average(r => r.SolarMJm2!.Value)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        var line = MonthLine(monthly.Select(x => x.Avg), "Радиация", Yellow);
+        line.HoverTemplate = "%{y:.1f} МДж/м²";
+        line.Fill = Plotly.Blazor.Traces.ScatterLib.FillEnum.ToZeroY;
+        line.FillColor = "rgba(201,133,0,0.10)";
+        _solarData = new List<ITrace> { line };
+    }
+
+    private void BuildEvapChart(List<WeatherRecord> data)
+    {
+        var monthly = data
+            .Where(r => r.EvapotranspMm.HasValue)
+            .GroupBy(r => r.Month)
+            .Select(g => (g.Key, Avg: g.Average(r => r.EvapotranspMm!.Value)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        var line = MonthLine(monthly.Select(x => x.Avg), "Испаряемость", Aqua);
+        line.HoverTemplate = "%{y:.2f} мм";
+        line.Fill = Plotly.Blazor.Traces.ScatterLib.FillEnum.ToZeroY;
+        line.FillColor = "rgba(25,158,112,0.10)";
+        _evapData = new List<ITrace> { line };
+    }
+
+    private void BuildClearDaysChart(List<WeatherRecord> data)
+    {
+        var yearly = data
+            .Where(r => r.WmoCode.HasValue)
+            .GroupBy(r => r.Year)
+            .Select(g => (
+                g.Key,
+                Clear: g.Count(r => r.WmoCode is 0 or 1),
+                Overcast: g.Count(r => r.WmoCode == 3)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        _clearDaysData = new List<ITrace>
+        {
+            new Scatter
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)x.Clear).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Ясно и преим. ясно",
+                HoverTemplate = "%{y} дней",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Yellow, Width = 2 }
+            },
+            new Scatter
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)x.Overcast).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Пасмурно",
+                HoverTemplate = "%{y} дней",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Ink3, Width = 2 }
+            }
+        };
+    }
+
+    private void BuildTrendChart(List<(int Year, double AvgTemp)> yearlyAvg, (double Slope, double Intercept) trend)
+    {
+        var years = yearlyAvg.Select(x => (object)x.Year).ToList();
+        var temps = yearlyAvg.Select(x => (object)Math.Round(x.AvgTemp, 2)).ToList();
+        var trendLine = yearlyAvg.Select(x => (object)Math.Round(trend.Slope * x.Year + trend.Intercept, 2)).ToList();
+
+        _trendData = new List<ITrace>
+        {
+            new Scatter
+            {
+                X = years, Y = temps,
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Средняя за год",
+                HoverTemplate = "%{y:.1f} °C",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Blue, Width = 2 }
+            },
+            new Scatter
+            {
+                X = years, Y = trendLine,
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Тренд",
+                HoverTemplate = "%{y:.1f} °C",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Red, Width = 2, Dash = "dash" }
+            }
+        };
+    }
+
+    private void BuildDecadeChart(List<WeatherRecord> data)
+    {
+        var decades = DataService.GetDecadeAvgTemp(data).ToList();
+        _decadeData = new List<ITrace>
+        {
+            new Bar
+            {
+                X = decades.Select(d => (object)$"{d.Decade}-е").ToList(),
+                Y = decades.Select(d => (object)Math.Round(d.AvgTemp, 2)).ToList(),
+                TextArray = decades.Select(d => d.AvgTemp.ToString("+0.0;−0.0;0.0")).ToList(),
+                TextPosition = Plotly.Blazor.Traces.BarLib.TextPositionEnum.Outside,
+                HoverTemplate = "%{y:.2f} °C<extra></extra>",
+                Marker = new Plotly.Blazor.Traces.BarLib.Marker { Color = Blue }
+            }
+        };
+        var layout = MakeLayout();
+        layout.BarGap = 0.45m;
+        layout.Margin = new Plotly.Blazor.LayoutLib.Margin { T = 28, B = 36, L = 46, R = 14 };
+        if (decades.Count > 0)
+        {
+            var min = decades.Min(d => d.AvgTemp);
+            var max = decades.Max(d => d.AvgTemp);
+            var span = Math.Max(max - min, 1);
+            var lo = min >= 0 ? 0 : min - span * 0.18;
+            var hi = max <= 0 ? 0 : max + span * 0.18;
+            layout.YAxis![0].Range = new List<object> { lo, hi };
+        }
+        _decadeLayout = layout;
+    }
+
+    private void BuildExtremesChart(List<WeatherRecord> data)
+    {
+        var yearly = data
+            .GroupBy(r => r.Year)
+            .Select(g => (g.Key, Max: g.Max(r => r.TempMaxC ?? -100), Min: g.Min(r => r.TempMinC ?? 100)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        _extremesData = new List<ITrace>
+        {
+            new Scatter
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)x.Max).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Максимум",
+                HoverTemplate = "%{y:.1f} °C",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Red, Width = 2 }
+            },
+            new Scatter
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)x.Min).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = "Минимум",
+                HoverTemplate = "%{y:.1f} °C",
+                Fill = Plotly.Blazor.Traces.ScatterLib.FillEnum.ToNextY,
+                FillColor = "rgba(57,135,229,0.07)",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Blue, Width = 2 }
+            }
+        };
+    }
+
+    private void BuildMonthlyRecordsChart(List<WeatherRecord> data)
+    {
+        var records = data
+            .GroupBy(r => r.Month)
+            .Select(g => (g.Key, Max: g.Max(r => r.TempMaxC ?? -100), Min: g.Min(r => r.TempMinC ?? 100)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        _monthlyRecordsData = new List<ITrace>
+        {
+            MonthLine(records.Select(x => x.Max), "Абс. максимум", Red),
+            MonthLine(records.Select(x => x.Min), "Абс. минимум", Blue)
+        };
+    }
+
+    private static Scatter MonthLine(IEnumerable<double> values, string name, string color) => new()
+    {
+        X = Months.Cast<object>().ToList(),
+        Y = values.Select(v => (object)Math.Round(v, 1)).ToList(),
+        Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines | Plotly.Blazor.Traces.ScatterLib.ModeFlag.Markers,
+        Name = name,
+        HoverTemplate = "%{y:.1f} °C",
+        Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = color, Width = 2 },
+        Marker = new Plotly.Blazor.Traces.ScatterLib.Marker
+        {
+            Size = 7,
+            Color = color,
+            Line = new Plotly.Blazor.Traces.ScatterLib.MarkerLib.Line { Color = "#1a1a19", Width = 2 }
+        }
+    };
+
+    private void BuildMonthlyClimateChart(List<WeatherRecord> data)
+    {
+        var climate = DataService.GetMonthlyClimate(data).ToList();
+        var maxLine = MonthLine(climate.Select(x => x.AvgMax), "Средний максимум", Red);
+        var minLine = MonthLine(climate.Select(x => x.AvgMin), "Средний минимум", Blue);
+        minLine.Fill = Plotly.Blazor.Traces.ScatterLib.FillEnum.ToNextY;
+        minLine.FillColor = "rgba(255,255,255,0.05)";
+        var meanLine = MonthLine(climate.Select(x => x.Avg), "Среднее", Ink2);
+
+        _monthlyClimateData = new List<ITrace> { maxLine, minLine, meanLine };
+    }
+
+    private void BuildSeasonTrendsChart(List<WeatherRecord> data)
+    {
+        _seasonTrendsData = new List<ITrace>();
+        foreach (var season in new[] { "Зима", "Весна", "Лето", "Осень" })
+        {
+            var seasonData = data.Where(r => r.Season == season && r.TempMeanC.HasValue)
+                .GroupBy(r => r.Year)
+                .Select(g => (g.Key, Avg: g.Average(r => r.TempMeanC!.Value)))
+                .OrderBy(x => x.Key)
+                .ToList();
+
+            if (seasonData.Count == 0) continue;
+
+            _seasonTrendsData.Add(new Scatter
+            {
+                X = seasonData.Select(x => (object)x.Key).ToList(),
+                Y = seasonData.Select(x => (object)Math.Round(x.Avg, 2)).ToList(),
+                Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
+                Name = season,
+                HoverTemplate = "%{y:.1f} °C",
+                Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = SeasonColor(season), Width = 2 }
+            });
+        }
+    }
+
+    private void BuildPrecipChart(List<WeatherRecord> data)
+    {
+        var yearly = data
+            .GroupBy(r => r.Year)
+            .Select(g => (g.Key, Rain: g.Sum(r => r.RainMm ?? 0), Snow: g.Sum(r => r.SnowfallCm ?? 0) * 10))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        _precipData = new List<ITrace>
+        {
+            new Bar
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)Math.Round(x.Rain)).ToList(),
+                Name = "Дождь",
+                HoverTemplate = "%{y:.0f} мм",
+                Marker = new Plotly.Blazor.Traces.BarLib.Marker { Color = Blue }
+            },
+            new Bar
+            {
+                X = yearly.Select(x => (object)x.Key).ToList(),
+                Y = yearly.Select(x => (object)Math.Round(x.Snow)).ToList(),
+                Name = "Снег (мм экв.)",
+                HoverTemplate = "%{y:.0f} мм",
+                Marker = new Plotly.Blazor.Traces.BarLib.Marker { Color = BlueSoft }
+            }
+        };
+        var layout = MakeLayout(legend: true);
+        layout.BarMode = Plotly.Blazor.LayoutLib.BarModeEnum.Stack;
+        layout.BarGap = 0.25m;
+        _precipLayout = layout;
+    }
+
+    private void BuildMonthlyPrecipChart(List<WeatherRecord> data)
+    {
+        var monthly = data
+            .GroupBy(r => r.Month)
+            .Select(g => (g.Key, Avg: g.Average(r => r.PrecipMm ?? 0)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        _monthlyPrecipData = new List<ITrace>
+        {
+            new Bar
+            {
+                X = Months.Cast<object>().ToList(),
+                Y = monthly.Select(x => (object)Math.Round(x.Avg, 2)).ToList(),
+                TextArray = monthly.Select(x => x.Avg.ToString("0.0")).ToList(),
+                TextPosition = Plotly.Blazor.Traces.BarLib.TextPositionEnum.Outside,
+                HoverTemplate = "%{y:.2f} мм/день<extra></extra>",
+                Marker = new Plotly.Blazor.Traces.BarLib.Marker { Color = Blue }
+            }
+        };
+        var layout = MakeLayout();
+        layout.BarGap = 0.4m;
+        layout.Margin = new Plotly.Blazor.LayoutLib.Margin { T = 28, B = 36, L = 46, R = 14 };
+        if (monthly.Count > 0)
+        {
+            layout.YAxis![0].Range = new List<object> { 0, monthly.Max(x => x.Avg) * 1.18 };
+        }
+        _monthlyPrecipLayout = layout;
+    }
+
+    private void BuildWeatherTypesChart(List<WeatherRecord> data)
+    {
+        var types = data
+            .Where(r => !string.IsNullOrEmpty(r.WmoDesc))
+            .GroupBy(r => r.WmoDesc)
+            .Select(g => (g.Key, Count: g.Count()))
+            .OrderByDescending(x => x.Count)
+            .Take(10)
+            .Reverse()
+            .ToList();
+
+        _weatherTypesData = new List<ITrace>
+        {
+            new Bar
+            {
+                X = types.Select(x => (object)x.Count).ToList(),
+                Y = types.Select(x => (object)x.Key).ToList(),
+                Orientation = Plotly.Blazor.Traces.BarLib.OrientationEnum.H,
+                HoverTemplate = "%{x:,} дней<extra></extra>",
+                Marker = new Plotly.Blazor.Traces.BarLib.Marker { Color = Blue }
+            }
+        };
+        var layout = MakeLayout(unifiedHover: false);
+        layout.Margin = new Plotly.Blazor.LayoutLib.Margin { T = 12, B = 36, L = 130, R = 14 };
+        layout.BarGap = 0.35m;
+        _weatherTypesLayout = layout;
+    }
+
+    private void BuildWindRoseChart(List<WeatherRecord> data)
+    {
+        var dirs = new[] { "С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ" };
+        var windData = data.Where(r => r.WindDirDeg.HasValue).ToList();
+
+        var counts = dirs.Select(dir =>
+        {
+            var idx = Array.IndexOf(dirs, dir);
+            var min = idx * 45 - 22.5;
+            var max = idx * 45 + 22.5;
+            return windData.Count(r =>
+            {
+                var deg = r.WindDirDeg!.Value;
+                if (dir == "С") return deg >= 337.5 || deg < 22.5;
+                return deg >= min && deg < max;
+            });
+        }).ToList();
+
+        _windRoseData = new List<ITrace>
+        {
+            new BarPolar
+            {
+                R = counts.Cast<object>().ToList(),
+                Theta = dirs.Cast<object>().ToList(),
+                HoverTemplate = "%{theta}: %{r:,} дней<extra></extra>",
+                Marker = new Plotly.Blazor.Traces.BarPolarLib.Marker { Color = Blue }
+            }
+        };
+        var layout = MakeLayout(unifiedHover: false);
+        layout.Polar = new[]
+        {
+            new Polar
+            {
+                BgColor = "rgba(0,0,0,0)",
+                RadialAxis = new Plotly.Blazor.LayoutLib.PolarLib.RadialAxis { GridColor = Grid, LineColor = Baseline, ShowTickLabels = false },
+                AngularAxis = new Plotly.Blazor.LayoutLib.PolarLib.AngularAxis
+                {
+                    GridColor = Grid,
+                    LineColor = Baseline,
+                    Rotation = 90m,
+                    Direction = Plotly.Blazor.LayoutLib.PolarLib.AngularAxisLib.DirectionEnum.Clockwise
+                }
+            }
+        };
+        layout.Margin = new Plotly.Blazor.LayoutLib.Margin { T = 30, B = 30, L = 40, R = 40 };
+        _windRoseLayout = layout;
+    }
+
+    private void BuildWindMonthlyChart(List<WeatherRecord> data)
+    {
+        var monthly = data
+            .Where(r => r.WindMaxMs.HasValue)
+            .GroupBy(r => r.Month)
+            .Select(g => (g.Key, Avg: g.Average(r => r.WindMaxMs!.Value), Gusts: g.Average(r => r.WindGustsMs ?? 0)))
+            .OrderBy(x => x.Key)
+            .ToList();
+
+        var avgLine = MonthLine(monthly.Select(x => x.Avg), "Средняя скорость", Blue);
+        avgLine.HoverTemplate = "%{y:.1f} м/с";
+        var gustLine = MonthLine(monthly.Select(x => x.Gusts), "Порывы", Orange);
+        gustLine.HoverTemplate = "%{y:.1f} м/с";
+
+        _windMonthlyData = new List<ITrace> { avgLine, gustLine };
+    }
+
+    private void BuildHeatmapChart(List<WeatherRecord> data)
+    {
+        var sums = new double[12, 31];
+        var counts = new int[12, 31];
+        foreach (var r in data)
+        {
+            if (!r.TempMeanC.HasValue) continue;
+            sums[r.Month - 1, r.Day - 1] += r.TempMeanC.Value;
+            counts[r.Month - 1, r.Day - 1]++;
+        }
+
+        var z = new List<object>(31);
+        for (int day = 0; day < 31; day++)
+        {
+            var row = new List<object?>(12);
+            for (int month = 0; month < 12; month++)
+            {
+                row.Add(counts[month, day] > 0 ? Math.Round(sums[month, day] / counts[month, day], 1) : null);
+            }
+            z.Add(row);
+        }
+
+        _heatmapData = new List<ITrace>
+        {
+            new HeatMap
+            {
+                Z = z,
+                X = Months.Cast<object>().ToList(),
+                Y = Enumerable.Range(1, 31).Cast<object>().ToList(),
+                ColorScale = "RdBu",
+                HoverTemplate = "%{y} %{x}: %{z:.1f} °C<extra></extra>",
+                ColorBar = new Plotly.Blazor.Traces.HeatMapLib.ColorBar
+                {
+                    Thickness = 12,
+                    OutlineWidth = 0,
+                    Title = new Plotly.Blazor.Traces.HeatMapLib.ColorBarLib.Title { Text = "°C" }
+                }
+            }
+        };
+        var layout = MakeLayout(unifiedHover: false);
+        layout.YAxis = new[]
+        {
+            new YAxis
+            {
+                GridColor = Grid,
+                Title = new Plotly.Blazor.LayoutLib.YAxisLib.Title { Text = "День месяца" },
+                AutoRange = Plotly.Blazor.LayoutLib.YAxisLib.AutoRangeEnum.Reversed
+            }
+        };
+        _heatmapLayout = layout;
+    }
+}
