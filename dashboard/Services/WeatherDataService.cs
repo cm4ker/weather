@@ -1,11 +1,21 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Components.WebAssembly.Http;
 using WeatherDashboard.Models;
 
 namespace WeatherDashboard.Services;
 
+/// <summary>Ход загрузки: фаза (data | parse), доля 0..1 и пояснение для экрана загрузки.</summary>
+public delegate Task LoadProgress(string phase, double fraction, string? note);
+
 public class WeatherDataService
 {
     private const string DataUrl = "data/omsk_station_1916_2026.csv";
+
+    // Если сервер не отдал Content-Length (или отдал длину сжатого тела),
+    // считаем прогресс от этой оценки — она близка к размеру CSV.
+    private const long EstimatedBytes = 2_700_000;
+    private const long ReportEveryBytes = 96 * 1024;
+    private const int ReportEveryLines = 6000;
 
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -19,7 +29,7 @@ public class WeatherDataService
         _http = http;
     }
 
-    public async Task LoadDataAsync(CancellationToken cancellationToken = default)
+    public async Task LoadDataAsync(LoadProgress? onProgress = null, CancellationToken cancellationToken = default)
     {
         if (_records.Count > 0) return;
 
@@ -28,15 +38,26 @@ public class WeatherDataService
         {
             if (_records.Count > 0) return;
 
-            var csv = await _http.GetStringAsync(DataUrl, cancellationToken);
+            using var csv = await DownloadAsync(onProgress, cancellationToken);
 
             var list = new List<WeatherRecord>(40000);
-            using var reader = new StringReader(csv);
+            using var reader = new StreamReader(csv);
             reader.ReadLine(); // заголовок
+
+            var totalChars = (double)csv.Length;
+            long parsedChars = 0;
+            var lineNo = 0;
 
             string? line;
             while ((line = reader.ReadLine()) is not null)
             {
+                parsedChars += line.Length + 1;
+                if (onProgress is not null && ++lineNo % ReportEveryLines == 0)
+                {
+                    await onProgress("parse", totalChars > 0 ? parsedChars / totalChars : 0,
+                        $"{Thousands(lineNo)} суток");
+                }
+
                 if (line.Length == 0) continue;
 
                 // Date,Year,Month,Day,TempMeanC,TempMinC,TempMaxC,PrecipMm,
@@ -72,6 +93,55 @@ public class WeatherDataService
             _gate.Release();
         }
     }
+
+    // Качаем потоком, а не GetStringAsync: только так видно, сколько байт уже
+    // пришло, и экран загрузки может показать честный процент.
+    private async Task<MemoryStream> DownloadAsync(LoadProgress? onProgress, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, DataUrl);
+        request.SetBrowserResponseStreamingEnabled(true);
+
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        // При gzip Content-Length — длина сжатого тела, а из потока идут
+        // распакованные байты, поэтому оценку подтягиваем по факту.
+        var expected = response.Content.Headers.ContentLength ?? EstimatedBytes;
+        var trustExpected = response.Content.Headers.ContentLength.HasValue;
+
+        var buffer = new byte[64 * 1024];
+        var body = new MemoryStream((int)Math.Clamp(expected, EstimatedBytes, 64L * 1024 * 1024));
+        long read = 0, lastReported = 0;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+
+        int n;
+        while ((n = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            body.Write(buffer, 0, n);
+            read += n;
+
+            if (onProgress is not null && read - lastReported >= ReportEveryBytes)
+            {
+                lastReported = read;
+                var scale = Math.Max(expected, (long)(read * 1.02));
+                var note = trustExpected && read <= expected
+                    ? $"{Mb(read)} из {Mb(expected)} МБ"
+                    : $"{Mb(read)} МБ";
+                await onProgress("data", (double)read / scale, note);
+            }
+        }
+
+        body.Position = 0;
+        if (onProgress is not null) await onProgress("data", 1, $"{Mb(read)} МБ");
+        return body;
+    }
+
+    private static string Thousands(int value) =>
+        value.ToString("N0", CultureInfo.InvariantCulture).Replace(",", " ");
+
+    private static string Mb(long bytes) =>
+        (bytes / 1_048_576.0).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
 
     public IEnumerable<WeatherRecord> Filter(DateOnly? from, DateOnly? to, IEnumerable<string>? seasons)
     {

@@ -15,7 +15,7 @@
     };
     const ORDER = ['snow', 'stars', 'rain', 'wind'];
     const AREA_PER_FLAKE = 14000;
-    const MODE_DURATION = 32;   // секунд на режим
+    const MODE_DURATION = 10;   // секунд на режим
     const FADE = 1.6;           // секунд на появление/растворение глифа
     const MOUSE_R = 150;        // радиус влияния курсора
 

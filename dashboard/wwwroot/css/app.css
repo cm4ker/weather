@@ -29,7 +29,22 @@ html, body {
 
 /* ── Page header ────────────────────────────────────────────────── */
 .page-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
     margin-bottom: 28px;
+}
+
+.page-header .coat {
+    flex: none;
+    width: 72px;
+    height: auto;
+    margin-top: 2px;
+}
+
+@media (max-width: 620px) {
+    .page-header { gap: 14px; }
+    .page-header .coat { width: 52px; }
 }
 
 .page-header .eyebrow {

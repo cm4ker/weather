@@ -1,5 +1,6 @@
 @page "/"
 @inject WeatherDataService DataService
+@inject IJSRuntime JS
 
 <PageTitle>Климат Омска · @(_firstDate.Year)–@(_lastDate.Year)</PageTitle>
 
@@ -11,23 +12,17 @@
         </MudAlert>
     </MudContainer>
 }
-else if (!_loaded)
-{
-    <MudContainer MaxWidth="MaxWidth.Medium" Class="d-flex justify-center align-center" Style="height: 80vh;">
-        <MudStack AlignItems="AlignItems.Center" Spacing="4">
-            <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" />
-            <MudText Typo="Typo.body1" Style="color: var(--ink-2);">Загрузка данных…</MudText>
-        </MudStack>
-    </MudContainer>
-}
-else
+else if (_loaded)
 {
     <header class="page-header">
-        <div class="eyebrow">Метеостанция Омск · ВМО 28698 · 55.02° с.ш., 73.38° в.д.</div>
-        <h1>Климат Омска</h1>
-        <div class="subtitle">
-            Измерения станции с @RuDate(_firstDate) по @RuDate(_lastDate) —
-            @DataService.Records.Count.ToString("N0") суток наблюдений. Без реанализа и моделей.
+        <img class="coat" src="img/omsk-oblast-coat.svg" width="72" height="90" alt="Герб Омской области" />
+        <div>
+            <div class="eyebrow">Метеостанция Омск · ВМО 28698 · 55.02° с.ш., 73.38° в.д.</div>
+            <h1>Климат Омска</h1>
+            <div class="subtitle">
+                Измерения станции с @RuDate(_firstDate) по @RuDate(_lastDate) —
+                @DataService.Records.Count.ToString("N0") суток наблюдений. Без реанализа и моделей.
+            </div>
         </div>
     </header>
 
@@ -380,6 +375,7 @@ else
 
 @code {
     private bool _loaded = false;
+    private bool _bootDismissed;
     private string? _loadError;
     private string _selectedPeriod = "all";
     private static readonly string[] SeasonNames = { "Зима", "Весна", "Лето", "Осень" };
@@ -499,15 +495,51 @@ else
     {
         try
         {
-            await DataService.LoadDataAsync();
+            await DataService.LoadDataAsync(ReportProgressAsync);
             _firstDate = DataService.Records.Min(r => r.Date);
             _lastDate = DataService.Records.Max(r => r.Date);
+
+            // Отчёт уходит через JS-вызов, а он отдаёт управление браузеру —
+            // подпись успевает смениться до того, как счёт займёт поток.
+            await ReportProgressAsync("charts", 0, null);
             UpdateData();
             _loaded = true;
         }
         catch (Exception ex)
         {
             _loadError = ex.Message;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_bootDismissed || (!_loaded && _loadError is null)) return;
+
+        _bootDismissed = true;
+        if (_loadError is null)
+        {
+            await Task.Delay(250); // даём графикам появиться до снятия шторки
+            await SafeBootCallAsync("__boot.done");
+        }
+        else
+        {
+            await SafeBootCallAsync("__boot.fail", $"Не удалось загрузить данные: {_loadError}");
+        }
+    }
+
+    private Task ReportProgressAsync(string phase, double fraction, string? note) =>
+        SafeBootCallAsync("__boot.phase", phase, fraction, note);
+
+    // Экран загрузки живёт в index.html: если его нет (старый кэш браузера),
+    // приложение должно грузиться как ни в чём не бывало.
+    private async Task SafeBootCallAsync(string method, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(method, args);
+        }
+        catch (JSException)
+        {
         }
     }
 

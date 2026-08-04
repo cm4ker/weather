@@ -6,14 +6,161 @@
     <base href="./" />
     <title>Климат Омска</title>
     <link rel="icon" type="image/png" href="favicon.png" />
+    <!-- Стили экрана загрузки — инлайном, чтобы он был оформлен до того,
+         как приедут шрифты и таблицы стилей -->
+    <style>
+        body { margin: 0; background: #0d0d0d; }
+        body.booting #app { visibility: hidden; }
+
+        #boot {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            transition: opacity .45s ease;
+        }
+
+        #boot.boot-out { opacity: 0; pointer-events: none; }
+
+        .boot-card { width: 100%; max-width: 520px; }
+
+        .boot-head {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 22px;
+        }
+
+        .boot-coat { flex: none; width: 58px; height: auto; }
+
+        .boot-eyebrow {
+            font-family: 'JetBrains Mono', Consolas, monospace;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: #898781;
+            margin-bottom: 8px;
+        }
+
+        .boot-title {
+            font-family: 'Unbounded', 'Golos Text', system-ui, sans-serif;
+            font-size: 27px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .boot-stripes {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: 1fr;
+            gap: 2px;
+            height: 68px;
+        }
+
+        .boot-stripes i {
+            display: block;
+            border-radius: 2px;
+            opacity: .06;
+            transform: scaleY(.28);
+            transition: opacity .55s ease, transform .55s cubic-bezier(.2, .8, .25, 1), filter .55s ease;
+        }
+
+        .boot-stripes i.on { opacity: 1; transform: scaleY(1); }
+        .boot-stripes i.edge { filter: brightness(1.35); }
+
+        .boot-years {
+            display: flex;
+            justify-content: space-between;
+            font-family: 'JetBrains Mono', Consolas, monospace;
+            font-size: 11px;
+            color: #898781;
+            margin-top: 8px;
+        }
+
+        .boot-year-now { color: #c3c2b7; }
+
+        .boot-bar {
+            height: 3px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .08);
+            overflow: hidden;
+            margin-top: 22px;
+        }
+
+        .boot-bar-fill {
+            height: 100%;
+            width: 0;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #4393c3, #d6604d);
+        }
+
+        .boot-status {
+            display: flex;
+            gap: 12px;
+            align-items: baseline;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #898781;
+        }
+
+        .boot-pct {
+            font-family: 'JetBrains Mono', Consolas, monospace;
+            font-weight: 500;
+            color: #c3c2b7;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .boot-label { font-family: 'Golos Text', system-ui, sans-serif; }
+
+        /* Дыхание по нераскрытым полосам, пока идёт ожидание */
+        .boot-stripes { position: relative; }
+
+        .boot-stripes::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, .07) 50%, transparent 65%);
+            background-size: 260% 100%;
+            animation: boot-sweep 2.6s linear infinite;
+        }
+
+        @keyframes boot-sweep {
+            from { background-position: 130% 0; }
+            to { background-position: -130% 0; }
+        }
+
+        .boot-still .boot-stripes::after { animation: none; }
+        .boot-still .boot-stripes i { transition: none; }
+
+        .boot-failed .boot-bar-fill { background: #b32121; }
+    </style>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="css/app.css" rel="stylesheet" />
 </head>
-<body>
-    <div id="app">
-        <div style="display: flex; align-items: center; justify-content: center; height: 100vh; background: #0d0d0d; color: #c3c2b7; font-family: 'Golos Text', sans-serif;">
-            Загрузка приложения…
+<body class="booting">
+    <div id="app"></div>
+    <div id="boot" aria-live="polite">
+        <div class="boot-card">
+            <div class="boot-head">
+                <img class="boot-coat" src="img/omsk-oblast-coat.svg" width="58" height="72" alt="Герб Омской области" />
+                <div>
+                    <div class="boot-eyebrow">Метеостанция Омск · ВМО 28698</div>
+                    <div class="boot-title">Климат Омска</div>
+                </div>
+            </div>
+            <div class="boot-stripes" aria-hidden="true"></div>
+            <div class="boot-years"></div>
+            <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+            <div class="boot-status">
+                <span class="boot-pct">0 %</span>
+                <span class="boot-label">Загружаем приложение…</span>
+            </div>
         </div>
     </div>
     <div id="blazor-error-ui" style="display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: 0.75rem 1.25rem; background: #b32121; color: #fff; z-index: 1000;">
@@ -22,6 +169,7 @@
         <span class="dismiss" style="cursor: pointer; float: right;">🗙</span>
     </div>
     <script src="js/snow.js"></script>
+    <script src="js/boot.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_content/Plotly.Blazor/plotly-3.3.1.min.js"></script>
