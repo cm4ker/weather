@@ -13,3 +13,6 @@ publish/
 *.zip
 heatmap*.png
 wasm-check.jpeg
+
+# Сырые выгрузки источников для station_import.cs (перекачиваются сами)
+cache/

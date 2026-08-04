@@ -1,0 +1,462 @@
+<title>ERA5 против метеостанции: Омск, 1940–2025</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #fcfcfb;
+    --plane: #f9f9f7;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11, 11, 11, 0.10);
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --series-3: #1baf7a;
+    --pos: #2a78d6;
+    --neg: #e34948;
+    --mid: #f0efec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #1a1a19;
+      --plane: #0d0d0d;
+      --text-primary: #ffffff;
+      --text-secondary: #c3c2b7;
+      --muted: #898781;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255, 255, 255, 0.10);
+      --series-1: #3987e5;
+      --series-2: #d95926;
+      --series-3: #199e70;
+      --pos: #3987e5;
+      --neg: #e66767;
+      --mid: #383835;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1: #1a1a19;
+    --plane: #0d0d0d;
+    --text-primary: #ffffff;
+    --text-secondary: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --pos: #3987e5;
+    --neg: #e66767;
+    --mid: #383835;
+  }
+
+  .viz-root {
+    background: var(--plane);
+    color: var(--text-primary);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 32px 20px 64px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; font-weight: 650; }
+  h2 { font-size: 17px; margin: 0 0 4px; font-weight: 600; }
+  .lede { color: var(--text-secondary); margin: 0 0 28px; max-width: 62ch; }
+  .sub { color: var(--text-secondary); font-size: 13.5px; margin: 0 0 16px; max-width: 68ch; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile .label { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  .tile .value { font-size: 27px; font-weight: 620; letter-spacing: -0.01em; }
+  .tile .note { font-size: 12.5px; color: var(--text-secondary); margin-top: 4px; }
+
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 18px 18px 12px; margin-bottom: 22px; }
+  .chart-scroll { overflow-x: auto; }
+  svg { display: block; width: 100%; height: auto; min-width: 520px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 2px 0 12px; font-size: 13px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; }
+  .swatch.box { height: 11px; width: 11px; border-radius: 3px; }
+
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .dlabel { fill: var(--text-secondary); font-size: 12px; font-weight: 600; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .zero { stroke: var(--axis); stroke-width: 1; }
+
+  .tip { position: fixed; pointer-events: none; z-index: 20; opacity: 0; transition: opacity .09s;
+         background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+         padding: 8px 10px; font-size: 12.5px; line-height: 1.5; box-shadow: 0 4px 16px rgba(0,0,0,.14);
+         color: var(--text-primary); white-space: nowrap; }
+  .tip b { font-weight: 620; }
+  .tip .row { display: flex; align-items: center; gap: 7px; }
+  .tip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .tip .num { margin-left: auto; font-variant-numeric: tabular-nums; padding-left: 12px; }
+
+  details { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+  .tblwrap { overflow-x: auto; max-height: 320px; margin-top: 10px; }
+  table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; width: 100%; }
+  th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface-1); }
+
+  .foot { color: var(--text-secondary); font-size: 13px; max-width: 68ch; }
+  .foot h2 { margin-top: 26px; }
+  .foot li { margin-bottom: 6px; }
+  code { font-size: 12.5px; background: var(--plane); padding: 1px 5px; border-radius: 4px; }
+</style>
+
+<div class="viz-root">
+<div class="wrap">
+
+<h1>ERA5 против метеостанции: Омск, 1940–2025</h1>
+<p class="lede">Реанализ ERA5 — это модель, подтянутая к наблюдениям, а не сами наблюдения.
+Здесь он сверен с суточным рядом станции Омск (ВМО 28698), собранным из GHCNd, rp5.ru,
+Meteostat и ISD-Lite: 31 626 общих суток.</p>
+
+<div class="tiles">
+  <div class="tile">
+    <div class="label">Тренд, станция</div>
+    <div class="value">+0,37 °C</div>
+    <div class="note">за десятилетие, 1940–2025</div>
+  </div>
+  <div class="tile">
+    <div class="label">Тренд, ERA5</div>
+    <div class="value">+0,28 °C</div>
+    <div class="note">на четверть слабее наблюдений</div>
+  </div>
+  <div class="tile">
+    <div class="label">Корреляция, температура</div>
+    <div class="value">0,994</div>
+    <div class="note">суточные средние</div>
+  </div>
+  <div class="tile">
+    <div class="label">Корреляция, осадки</div>
+    <div class="value">0,627</div>
+    <div class="note">осадки в ERA5 не ассимилируются</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Средняя температура года</h2>
+  <p class="sub">Ряды почти совпадают, но пунктирные линии тренда расходятся: ERA5 в 1940–60-е
+  заметно теплее станции, а к 2020-м — уже холоднее. Именно этот дрейф и съедает потепление.</p>
+  <div class="legend">
+    <span><i class="swatch" style="background:var(--series-1)"></i>станция</span>
+    <span><i class="swatch" style="background:var(--series-2)"></i>ERA5</span>
+    <span><i class="swatch" style="background:var(--muted)"></i>линейный тренд</span>
+  </div>
+  <div class="chart-scroll"><svg id="c1" viewBox="0 0 860 330" role="img" aria-label="Средняя годовая температура: станция и ERA5, 1940–2025"></svg></div>
+  <details><summary>Таблица значений</summary><div class="tblwrap" id="t1"></div></details>
+</div>
+
+<div class="card">
+  <h2>Расхождение по годам: ERA5 − станция</h2>
+  <p class="sub">Синее — реанализ теплее станции, красное — холоднее. Систематический перекос
+  начала ряда связан с тем, что до конца 1950-х ассимилировать было почти нечего.</p>
+  <div class="legend">
+    <span><i class="swatch box" style="background:var(--pos)"></i>ERA5 теплее</span>
+    <span><i class="swatch box" style="background:var(--neg)"></i>ERA5 холоднее</span>
+  </div>
+  <div class="chart-scroll"><svg id="c2" viewBox="0 0 860 250" role="img" aria-label="Разность годовых средних температур ERA5 минус станция"></svg></div>
+  <details><summary>Таблица значений</summary><div class="tblwrap" id="t2"></div></details>
+</div>
+
+<div class="card">
+  <h2>Суточный ход сглажен: смещение по месяцам</h2>
+  <p class="sub">Ячейка сетки 31 км усредняет то, что термометр меряет в точке. Ночные минимумы
+  в ERA5 систематически выше (+0,9 °C), дневные максимумы ниже (−0,8 °C) — размах сжат
+  круглый год, кроме апреля-мая.</p>
+  <div class="legend">
+    <span><i class="swatch box" style="background:var(--series-1)"></i>T средняя</span>
+    <span><i class="swatch box" style="background:var(--series-2)"></i>T минимальная</span>
+    <span><i class="swatch box" style="background:var(--series-3)"></i>T максимальная</span>
+  </div>
+  <div class="chart-scroll"><svg id="c3" viewBox="0 0 860 280" role="img" aria-label="Среднее смещение ERA5 относительно станции по месяцам"></svg></div>
+  <details><summary>Таблица значений</summary><div class="tblwrap" id="t3"></div></details>
+</div>
+
+<div class="card">
+  <h2>Осадки: другая история</h2>
+  <p class="sub">Годовые суммы. До 1970-х ERA5 даёт на 100 мм в год больше станции; часть разрыва —
+  недоучёт старыми осадкомерами, заменёнными на осадкомер Третьякова в 1950–60-е, часть — модель.
+  По суткам корреляция всего 0,63.</p>
+  <div class="legend">
+    <span><i class="swatch" style="background:var(--series-1)"></i>станция</span>
+    <span><i class="swatch" style="background:var(--series-2)"></i>ERA5</span>
+  </div>
+  <div class="chart-scroll"><svg id="c4" viewBox="0 0 860 300" role="img" aria-label="Годовые суммы осадков: станция и ERA5"></svg></div>
+  <details><summary>Таблица значений</summary><div class="tblwrap" id="t4"></div></details>
+</div>
+
+<div class="foot">
+  <h2>Как собран ряд станции</h2>
+  <ul>
+    <li><b>GHCNd</b> (NOAA, станция RSM00028698) — основа, 1916 → август 2025.</li>
+    <li><b>rp5.ru</b> — 8-срочные наблюдения, февраль 2005 → сегодня; закрывает дыры в
+      Tмин/Tмакс/осадках после 2019 года и хвост после августа 2025.</li>
+    <li><b>Meteostat</b> и <b>ISD-Lite</b> — резервное заполнение.</li>
+  </ul>
+  <p>Сверка rp5 против GHCNd на перекрытии 2005–2018: смещение по Tсред −0,02 °C, по Tмин
+  +0,02 °C, по Tмакс −0,24 °C, по осадкам +0,04 мм. С 1940 года пропущенных суток нет ни по
+  одной из четырёх величин. Незакрытыми остались 276 суток 1919, 1920 и 1927 годов — их нет
+  ни в одном международном архиве.</p>
+</div>
+
+</div>
+</div>
+
+<div class="tip" id="tip"></div>
+
+<script>
+// [год, T ERA5, T станция, осадки ERA5, осадки станция]
+const ANNUAL = [[1940,2,0.54,458,267.7],[1941,-0.3,-1.29,492.3,338.9],[1942,0.96,0.58,465.3,300.2],[1943,1.1,0.46,371.7,276.9],[1944,2.13,1.44,281.2,335.6],[1945,0.5,-0.41,382.3,377.7],[1946,0.55,0.05,523.6,459.5],[1947,0.69,0.35,415.7,326.9],[1948,1.68,1.27,355.9,242.5],[1949,1.13,0.75,444.8,324.7],[1950,0.73,0.16,465.9,430.2],[1951,2.33,1.47,294.3,240.6],[1952,1.19,0.25,383.5,192.2],[1953,1.46,0.95,422.3,282.4],[1954,-0.55,-0.88,364.2,295.6],[1955,1.24,0.97,379.8,249.1],[1956,0.56,-0,485.9,376.3],[1957,1.74,1.18,531.1,369],[1958,0.85,0.62,368.6,294.4],[1959,1.09,0.59,428.5,275.4],[1960,-0.37,-0.74,537.5,457.1],[1961,2.31,1.92,432.7,328.2],[1962,3.06,2.91,434.9,293.4],[1963,2.47,2.27,482,336.8],[1964,0.85,0.72,565.8,357],[1965,2.59,2.37,342.6,256.8],[1966,0.53,-0.02,364.6,411.2],[1967,2.88,2.17,388.5,274.3],[1968,0.46,0.05,526.3,436.7],[1969,-1.37,-1.32,529.9,389.5],[1970,0.92,0.69,460.7,451.3],[1971,1.88,1.75,453,395.5],[1972,-0.35,-0.54,493.4,408.4],[1973,1.91,1.69,386.3,385.9],[1974,0.87,0.77,296.8,297.9],[1975,2.42,2.08,422.3,375.1],[1976,0.68,0.77,368.4,334.6],[1977,1.62,1.59,412.7,406],[1978,2.04,1.63,434.9,421.5],[1979,1.02,1.16,551.1,574.2],[1980,1.29,1.17,402.1,344],[1981,2.96,2.58,282.1,326.1],[1982,2.85,2.61,424.3,483.4],[1983,3.84,3.56,431.1,434.6],[1984,0.02,-0.02,411.9,395.6],[1985,1.06,0.88,457.9,364],[1986,1.03,0.75,486.3,497.5],[1987,1.67,1.36,420.7,493.4],[1988,2.81,2.54,290.7,260.4],[1989,2.75,2.53,397.8,358.9],[1990,3.48,3.09,359.4,467.5],[1991,2.86,2.8,379.4,352.9],[1992,1.88,1.68,402.9,345.1],[1993,1.31,1.05,445.8,585.6],[1994,1.49,1.59,438.3,470.3],[1995,3.97,3.46,337.5,336.9],[1996,0.41,0.34,459.9,388.4],[1997,2.74,2.76,398.3,353.2],[1998,1.47,1.58,401.3,389.7],[1999,2.7,2.7,306.5,300.3],[2000,2.22,2.23,327.7,419.7],[2001,2.15,2.28,469.9,415.1],[2002,2.76,2.84,500.4,559.1],[2003,2.71,2.56,367.5,420.7],[2004,2.68,2.66,442.1,432.9],[2005,2.97,2.93,391.4,377.3],[2006,2.29,2,408.8,447.6],[2007,3.72,3.38,479.6,565.3],[2008,4.04,3.5,325.4,333.2],[2009,1.77,1.6,415.4,591],[2010,1.06,1.16,310.7,285.8],[2011,1.98,1.8,359.4,445.4],[2012,2.51,2.09,310.7,295.1],[2013,3,3.08,491.5,445.4],[2014,1.93,2.06,389.8,404.7],[2015,2.94,3.27,541.6,546.2],[2016,2.49,2.85,412.7,461.6],[2017,2.61,2.75,427.9,345.7],[2018,0.81,0.45,500,442.5],[2019,3,2.69,396.2,383.6],[2020,5.01,5.25,419.1,427.3],[2021,2.55,2.7,380.9,328.8],[2022,2.97,3.05,390.9,404.2],[2023,3.98,4.38,481.1,400.7],[2024,2.96,3.12,567.5,575.2],[2025,4.62,4.9,545.7,496.1]];
+
+// смещение ERA5 − станция по месяцам: [Tсред, Tмин, Tмакс]
+const MONTHLY = [[0.60,1.43,-0.35],[0.62,1.49,-0.46],[0.56,1.18,-0.24],[-0.69,-1.11,-0.92],
+                 [-0.48,-0.10,-1.48],[-0.03,0.87,-1.28],[0.28,1.33,-1.04],[0.51,1.49,-0.99],
+                 [0.55,1.42,-0.92],[0.06,0.74,-1.13],[0.32,0.72,-0.40],[0.49,1.15,-0.27]];
+const MONTHS = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+
+const tip = document.getElementById('tip');
+const NS = 'http://www.w3.org/2000/svg';
+const fmt = (x, d = 1) => x.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function el(tag, attrs = {}) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+
+function showTip(evt, html) {
+  tip.innerHTML = html;
+  tip.style.opacity = 1;
+  const r = tip.getBoundingClientRect();
+  const x = Math.min(evt.clientX + 14, innerWidth - r.width - 8);
+  const y = Math.max(evt.clientY - r.height - 12, 8);
+  tip.style.left = x + 'px';
+  tip.style.top = y + 'px';
+}
+const hideTip = () => { tip.style.opacity = 0; };
+
+function row(color, label, value) {
+  return `<div class="row"><i class="dot" style="background:${color}"></i>${label}<span class="num">${value}</span></div>`;
+}
+
+function ols(pts) {
+  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  let num = 0, den = 0;
+  for (const [x, y] of pts) { num += (x - mx) * (y - my); den += (x - mx) ** 2; }
+  const k = num / den;
+  return x => my + k * (x - mx);
+}
+
+// ── Оси ─────────────────────────────────────────────────────────────────────
+function frame(svg, { w, h, pad, yMin, yMax, ticks, xMin, xMax, xTicks, unit = '' }) {
+  const X = v => pad.l + (v - xMin) / (xMax - xMin) * (w - pad.l - pad.r);
+  const Y = v => h - pad.b - (v - yMin) / (yMax - yMin) * (h - pad.t - pad.b);
+
+  for (const t of ticks) {
+    svg.append(el('line', { class: t === 0 ? 'zero' : 'gridline', x1: pad.l, x2: w - pad.r, y1: Y(t), y2: Y(t) }));
+    const lab = el('text', { class: 'tick', x: pad.l - 8, y: Y(t) + 4, 'text-anchor': 'end' });
+    lab.textContent = fmt(t, Number.isInteger(t) ? 0 : 1) + unit;
+    svg.append(lab);
+  }
+  for (const t of xTicks) {
+    const lab = el('text', { class: 'tick', x: X(t), y: h - pad.b + 18, 'text-anchor': 'middle' });
+    lab.textContent = t;
+    svg.append(lab);
+  }
+  return { X, Y };
+}
+
+function table(host, head, rows) {
+  const t = document.createElement('table');
+  t.innerHTML = '<thead><tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  host.append(t);
+}
+
+// ── 1. Годовые средние температуры ──────────────────────────────────────────
+(function () {
+  const svg = document.getElementById('c1'), w = 860, h = 330;
+  const pad = { l: 44, r: 58, t: 12, b: 34 };
+  const { X, Y } = frame(svg, { w, h, pad, yMin: -2, yMax: 6, ticks: [-2, -1, 0, 1, 2, 3, 4, 5, 6],
+    xMin: 1940, xMax: 2025, xTicks: [1940, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], unit: '°' });
+
+  const line = (idx, color) => {
+    const d = ANNUAL.map((r, i) => (i ? 'L' : 'M') + X(r[0]) + ' ' + Y(r[idx])).join(' ');
+    svg.append(el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  };
+  const trend = (idx, color) => {
+    const f = ols(ANNUAL.map(r => [r[0], r[idx]]));
+    svg.append(el('line', { x1: X(1940), y1: Y(f(1940)), x2: X(2025), y2: Y(f(2025)),
+      stroke: color, 'stroke-width': 2, 'stroke-dasharray': '6 5', opacity: 0.85 }));
+  };
+
+  line(2, 'var(--series-1)');
+  line(1, 'var(--series-2)');
+  trend(2, 'var(--series-1)');
+  trend(1, 'var(--series-2)');
+
+  const tag = (y, text, color) => {
+    const t = el('text', { class: 'dlabel', x: w - pad.r + 8, y: Y(y) + 4, fill: color });
+    t.textContent = text;
+    svg.append(t);
+  };
+  tag(4.35, '+0,37', 'var(--series-1)');
+  tag(3.35, '+0,28', 'var(--series-2)');
+  const note = el('text', { class: 'tick', x: w - pad.r + 8, y: Y(2.4) });
+  note.textContent = '°C / 10 лет';
+  svg.append(note);
+
+  // крестовина по годам
+  const cross = el('line', { class: 'zero', y1: pad.t, y2: h - pad.b, opacity: 0 });
+  svg.append(cross);
+  const dots = [el('circle', { r: 4.5, fill: 'var(--series-1)', stroke: 'var(--surface-1)', 'stroke-width': 2, opacity: 0 }),
+                el('circle', { r: 4.5, fill: 'var(--series-2)', stroke: 'var(--surface-1)', 'stroke-width': 2, opacity: 0 })];
+  dots.forEach(d => svg.append(d));
+
+  const hit = el('rect', { x: pad.l, y: pad.t, width: w - pad.l - pad.r, height: h - pad.t - pad.b, fill: 'transparent' });
+  svg.append(hit);
+  hit.addEventListener('pointermove', e => {
+    const box = svg.getBoundingClientRect();
+    const vx = (e.clientX - box.left) / box.width * w;
+    const year = Math.round(1940 + (vx - pad.l) / (w - pad.l - pad.r) * 85);
+    const r = ANNUAL.find(a => a[0] === Math.max(1940, Math.min(2025, year)));
+    if (!r) return;
+    cross.setAttribute('x1', X(r[0])); cross.setAttribute('x2', X(r[0])); cross.setAttribute('opacity', 1);
+    dots[0].setAttribute('cx', X(r[0])); dots[0].setAttribute('cy', Y(r[2])); dots[0].setAttribute('opacity', 1);
+    dots[1].setAttribute('cx', X(r[0])); dots[1].setAttribute('cy', Y(r[1])); dots[1].setAttribute('opacity', 1);
+    showTip(e, `<b>${r[0]}</b>`
+      + row('var(--series-1)', 'станция', fmt(r[2], 2) + ' °C')
+      + row('var(--series-2)', 'ERA5', fmt(r[1], 2) + ' °C')
+      + row('var(--muted)', 'разность', fmt(r[1] - r[2], 2) + ' °C'));
+  });
+  hit.addEventListener('pointerleave', () => {
+    hideTip(); cross.setAttribute('opacity', 0); dots.forEach(d => d.setAttribute('opacity', 0));
+  });
+
+  table(document.getElementById('t1'), ['Год', 'Станция, °C', 'ERA5, °C', 'Δ, °C'],
+    ANNUAL.map(r => [r[0], fmt(r[2], 2), fmt(r[1], 2), fmt(r[1] - r[2], 2)]));
+})();
+
+// ── 2. Разность по годам ────────────────────────────────────────────────────
+(function () {
+  const svg = document.getElementById('c2'), w = 860, h = 250;
+  const pad = { l: 44, r: 58, t: 12, b: 34 };
+  const { X, Y } = frame(svg, { w, h, pad, yMin: -0.6, yMax: 1.6, ticks: [-0.5, 0, 0.5, 1, 1.5],
+    xMin: 1940, xMax: 2025, xTicks: [1940, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], unit: '°' });
+
+  const bw = (w - pad.l - pad.r) / 86 - 2;   // 2px просвет между столбцами
+  for (const r of ANNUAL) {
+    const d = r[1] - r[2];
+    const y0 = Y(0), y1 = Y(d);
+    const g = el('rect', {
+      x: X(r[0]) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1.5, Math.abs(y1 - y0)),
+      fill: d >= 0 ? 'var(--pos)' : 'var(--neg)', rx: 2,
+    });
+    svg.append(g);
+    const hit = el('rect', { x: X(r[0]) - 5, y: pad.t, width: 10, height: h - pad.t - pad.b, fill: 'transparent' });
+    hit.addEventListener('pointerenter', e => showTip(e, `<b>${r[0]}</b>`
+      + row(d >= 0 ? 'var(--pos)' : 'var(--neg)', d >= 0 ? 'ERA5 теплее' : 'ERA5 холоднее', fmt(Math.abs(d), 2) + ' °C')));
+    hit.addEventListener('pointermove', e => showTip(e, tip.innerHTML));
+    hit.addEventListener('pointerleave', hideTip);
+    svg.append(hit);
+  }
+
+  const lab = el('text', { class: 'dlabel', x: X(1943), y: Y(1.5), fill: 'var(--text-secondary)' });
+  lab.textContent = '1940-е: +0,67 °C';
+  svg.append(lab);
+
+  table(document.getElementById('t2'), ['Год', 'ERA5 − станция, °C'],
+    ANNUAL.map(r => [r[0], fmt(r[1] - r[2], 2)]));
+})();
+
+// ── 3. Смещение по месяцам ──────────────────────────────────────────────────
+(function () {
+  const svg = document.getElementById('c3'), w = 860, h = 280;
+  const pad = { l: 44, r: 20, t: 12, b: 34 };
+  const { X, Y } = frame(svg, { w, h, pad, yMin: -1.8, yMax: 1.8, ticks: [-1.5, -1, -0.5, 0, 0.5, 1, 1.5],
+    xMin: 0, xMax: 12, xTicks: [], unit: '°' });
+
+  const colors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)'];
+  const names = ['T средняя', 'T минимальная', 'T максимальная'];
+  const slot = (w - pad.l - pad.r) / 12;
+  const bw = (slot - 12) / 3 - 2;            // 2px просвет между соседними столбцами
+
+  MONTHLY.forEach((m, i) => {
+    const cx = pad.l + slot * (i + 0.5);
+    const lab = el('text', { class: 'tick', x: cx, y: h - pad.b + 18, 'text-anchor': 'middle' });
+    lab.textContent = MONTHS[i];
+    svg.append(lab);
+
+    m.forEach((v, s) => {
+      const x = cx - (bw * 3 + 4) / 2 + s * (bw + 2);
+      const y0 = Y(0), y1 = Y(v);
+      svg.append(el('rect', { x, y: Math.min(y0, y1), width: bw, height: Math.max(1.5, Math.abs(y1 - y0)),
+        fill: colors[s], rx: 2 }));
+      const hit = el('rect', { x: x - 2, y: pad.t, width: bw + 4, height: h - pad.t - pad.b, fill: 'transparent' });
+      hit.addEventListener('pointerenter', e => showTip(e, `<b>${MONTHS[i]}</b>` + row(colors[s], names[s], fmt(v, 2) + ' °C')));
+      hit.addEventListener('pointermove', e => showTip(e, tip.innerHTML));
+      hit.addEventListener('pointerleave', hideTip);
+      svg.append(hit);
+    });
+  });
+
+  table(document.getElementById('t3'), ['Месяц', 'T сред., °C', 'T мин., °C', 'T макс., °C'],
+    MONTHLY.map((m, i) => [MONTHS[i], fmt(m[0], 2), fmt(m[1], 2), fmt(m[2], 2)]));
+})();
+
+// ── 4. Годовые суммы осадков ────────────────────────────────────────────────
+(function () {
+  const svg = document.getElementById('c4'), w = 860, h = 300;
+  const pad = { l: 50, r: 20, t: 28, b: 34 };
+  const { X, Y } = frame(svg, { w, h, pad, yMin: 150, yMax: 600, ticks: [200, 300, 400, 500, 600],
+    xMin: 1940, xMax: 2025, xTicks: [1940, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020] });
+
+  const line = (idx, color) => {
+    const d = ANNUAL.map((r, i) => (i ? 'L' : 'M') + X(r[0]) + ' ' + Y(r[idx])).join(' ');
+    svg.append(el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  };
+  line(4, 'var(--series-1)');
+  line(3, 'var(--series-2)');
+
+  const unit = el('text', { class: 'tick', x: pad.l - 8, y: 14, 'text-anchor': 'end' });
+  unit.textContent = 'мм';
+  svg.append(unit);
+
+  const cross = el('line', { class: 'zero', y1: pad.t, y2: h - pad.b, opacity: 0 });
+  svg.append(cross);
+  const dots = [el('circle', { r: 4.5, fill: 'var(--series-1)', stroke: 'var(--surface-1)', 'stroke-width': 2, opacity: 0 }),
+                el('circle', { r: 4.5, fill: 'var(--series-2)', stroke: 'var(--surface-1)', 'stroke-width': 2, opacity: 0 })];
+  dots.forEach(d => svg.append(d));
+
+  const hit = el('rect', { x: pad.l, y: pad.t, width: w - pad.l - pad.r, height: h - pad.t - pad.b, fill: 'transparent' });
+  svg.append(hit);
+  hit.addEventListener('pointermove', e => {
+    const box = svg.getBoundingClientRect();
+    const vx = (e.clientX - box.left) / box.width * w;
+    const year = Math.round(1940 + (vx - pad.l) / (w - pad.l - pad.r) * 85);
+    const r = ANNUAL.find(a => a[0] === Math.max(1940, Math.min(2025, year)));
+    if (!r) return;
+    cross.setAttribute('x1', X(r[0])); cross.setAttribute('x2', X(r[0])); cross.setAttribute('opacity', 1);
+    dots[0].setAttribute('cx', X(r[0])); dots[0].setAttribute('cy', Y(r[4])); dots[0].setAttribute('opacity', 1);
+    dots[1].setAttribute('cx', X(r[0])); dots[1].setAttribute('cy', Y(r[3])); dots[1].setAttribute('opacity', 1);
+    showTip(e, `<b>${r[0]}</b>`
+      + row('var(--series-1)', 'станция', fmt(r[4], 0) + ' мм')
+      + row('var(--series-2)', 'ERA5', fmt(r[3], 0) + ' мм')
+      + row('var(--muted)', 'разность', fmt(r[3] - r[4], 0) + ' мм'));
+  });
+  hit.addEventListener('pointerleave', () => {
+    hideTip(); cross.setAttribute('opacity', 0); dots.forEach(d => d.setAttribute('opacity', 0));
+  });
+
+  table(document.getElementById('t4'), ['Год', 'Станция, мм', 'ERA5, мм', 'Δ, мм'],
+    ANNUAL.map(r => [r[0], fmt(r[4], 0), fmt(r[3], 0), fmt(r[3] - r[4], 0)]));
+})();
+</script>

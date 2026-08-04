@@ -5,7 +5,7 @@ namespace WeatherDashboard.Services;
 
 public class WeatherDataService
 {
-    private const string DataUrl = "data/omsk_weather_1940_2025.csv";
+    private const string DataUrl = "data/omsk_station_1916_2026.csv";
 
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -39,8 +39,10 @@ public class WeatherDataService
             {
                 if (line.Length == 0) continue;
 
+                // Date,Year,Month,Day,TempMeanC,TempMinC,TempMaxC,PrecipMm,
+                // SnowDepthCm,PressureHpa,WindMaxMs,SrcMean,SrcMin,SrcMax,SrcPrecip
                 var p = line.Split(',');
-                if (p.Length < 19) continue;
+                if (p.Length < 15) continue;
 
                 var year = int.Parse(p[1], CultureInfo.InvariantCulture);
                 var month = int.Parse(p[2], CultureInfo.InvariantCulture);
@@ -52,21 +54,14 @@ public class WeatherDataService
                     Year = year,
                     Month = month,
                     Day = day,
-                    TempMaxC = ParseDouble(p[4]),
+                    TempMeanC = ParseDouble(p[4]),
                     TempMinC = ParseDouble(p[5]),
-                    TempMeanC = ParseDouble(p[6]),
-                    FeelsMaxC = ParseDouble(p[7]),
-                    FeelsMinC = ParseDouble(p[8]),
-                    PrecipMm = ParseDouble(p[9]),
-                    RainMm = ParseDouble(p[10]),
-                    SnowfallCm = ParseDouble(p[11]),
-                    WindMaxMs = ParseDouble(p[12]),
-                    WindGustsMs = ParseDouble(p[13]),
-                    WindDirDeg = ParseDouble(p[14]),
-                    SolarMJm2 = ParseDouble(p[15]),
-                    EvapotranspMm = ParseDouble(p[16]),
-                    WmoCode = ParseInt(p[17]),
-                    WmoDesc = p.Length > 19 ? string.Join(",", p[18..]) : p[18]
+                    TempMaxC = ParseDouble(p[6]),
+                    PrecipMm = ParseDouble(p[7]),
+                    SnowDepthCm = ParseDouble(p[8]),
+                    PressureHpa = ParseDouble(p[9]),
+                    WindMaxMs = ParseDouble(p[10]),
+                    SrcMean = p[11]
                 });
             }
 
@@ -128,7 +123,4 @@ public class WeatherDataService
 
     private static double? ParseDouble(string value) =>
         value.Length == 0 ? null : double.Parse(value, CultureInfo.InvariantCulture);
-
-    private static int? ParseInt(string value) =>
-        value.Length == 0 ? null : int.Parse(value, CultureInfo.InvariantCulture);
 }
