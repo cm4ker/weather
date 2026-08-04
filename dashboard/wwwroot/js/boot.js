@@ -78,6 +78,11 @@
         setLabel(note ? `${p.label} · ${note}` : `${p.label}…`);
     }
 
+    function appHasRendered() {
+        const app = document.getElementById('app');
+        return !!app && app.querySelector('.page-header, .mud-alert') !== null;
+    }
+
     // Blazor выставляет процент загрузки ресурсов на <html>
     function frameworkFraction() {
         const raw = getComputedStyle(document.documentElement)
@@ -121,6 +126,12 @@
         shown += (target - shown) * (1 - Math.exp(-7 * dt));
         if (target - shown < 0.0005) shown = target;
         render();
+
+        // Приложение отрисовалось, а done() не позвало — значит, в браузере
+        // осталась старая сборка (поймали момент выкладки). Пустой #app до
+        // старта Blazor под это условие не попадает, так что на медленной
+        // связи страховка не сработает раньше времени.
+        if (!finished && elapsed > 6 && appHasRendered()) window.__boot.done();
 
         if (!(finished && shown > 0.995)) requestAnimationFrame(frame);
         else dismiss();
