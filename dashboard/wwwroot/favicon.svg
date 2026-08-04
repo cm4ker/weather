@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Полосы потепления (warming stripes), палитра RdBu — та же, что в boot.js -->
+  <clipPath id="r"><rect width="32" height="32" rx="5" ry="5"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect x="0"  y="0" width="4" height="32" fill="#053061"/>
+    <rect x="4"  y="0" width="4" height="32" fill="#2166ac"/>
+    <rect x="8"  y="0" width="4" height="32" fill="#4393c3"/>
+    <rect x="12" y="0" width="4" height="32" fill="#92c5de"/>
+    <rect x="16" y="0" width="4" height="32" fill="#fddbc7"/>
+    <rect x="20" y="0" width="4" height="32" fill="#f4a582"/>
+    <rect x="24" y="0" width="4" height="32" fill="#d6604d"/>
+    <rect x="28" y="0" width="4" height="32" fill="#b2182b"/>
+  </g>
+</svg>
