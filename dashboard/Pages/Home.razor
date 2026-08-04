@@ -669,12 +669,14 @@ else
 
     private void BuildExtremeDaysChart(List<WeatherRecord> data)
     {
+        // Год без суточных максимумов дал бы ноль жарких дней — это не ноль,
+        // а отсутствие наблюдений, поэтому такие годы тоже разрываем.
         var yearly = data
             .GroupBy(r => r.Year)
             .Select(g => (
                 g.Key,
-                Hot: g.Count(r => r.TempMaxC >= 30),
-                Frost: g.Count(r => r.TempMinC <= -30)))
+                Hot: g.Any(r => r.TempMaxC.HasValue) ? g.Count(r => r.TempMaxC >= 30) : (int?)null,
+                Frost: g.Any(r => r.TempMinC.HasValue) ? g.Count(r => r.TempMinC <= -30) : (int?)null))
             .OrderBy(x => x.Key)
             .ToList();
 
@@ -683,7 +685,7 @@ else
             new Scatter
             {
                 X = yearly.Select(x => (object)x.Key).ToList(),
-                Y = yearly.Select(x => (object)x.Hot).ToList(),
+                Y = yearly.Select(x => (object?)x.Hot).ToList()!,
                 Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
                 Name = "Жара ≥ +30 °C",
                 HoverTemplate = "%{y} дней",
@@ -692,7 +694,7 @@ else
             new Scatter
             {
                 X = yearly.Select(x => (object)x.Key).ToList(),
-                Y = yearly.Select(x => (object)x.Frost).ToList(),
+                Y = yearly.Select(x => (object?)x.Frost).ToList()!,
                 Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
                 Name = "Мороз ≤ −30 °C",
                 HoverTemplate = "%{y} дней",
@@ -892,9 +894,11 @@ else
 
     private void BuildExtremesChart(List<WeatherRecord> data)
     {
+        // До середины 1920-х суточные максимумы station-ряда есть не за каждый
+        // год. Такие годы дают разрыв в линии, а не значение-заглушку.
         var yearly = data
             .GroupBy(r => r.Year)
-            .Select(g => (g.Key, Max: g.Max(r => r.TempMaxC ?? -100), Min: g.Min(r => r.TempMinC ?? 100)))
+            .Select(g => (g.Key, Max: MaxOrNull(g, r => r.TempMaxC), Min: MinOrNull(g, r => r.TempMinC)))
             .OrderBy(x => x.Key)
             .ToList();
 
@@ -903,7 +907,7 @@ else
             new Scatter
             {
                 X = yearly.Select(x => (object)x.Key).ToList(),
-                Y = yearly.Select(x => (object)x.Max).ToList(),
+                Y = yearly.Select(x => (object?)x.Max).ToList()!,
                 Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
                 Name = "Максимум",
                 HoverTemplate = "%{y:.1f} °C",
@@ -912,12 +916,12 @@ else
             new Scatter
             {
                 X = yearly.Select(x => (object)x.Key).ToList(),
-                Y = yearly.Select(x => (object)x.Min).ToList(),
+                Y = yearly.Select(x => (object?)x.Min).ToList()!,
                 Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines,
                 Name = "Минимум",
                 HoverTemplate = "%{y:.1f} °C",
-                Fill = Plotly.Blazor.Traces.ScatterLib.FillEnum.ToNextY,
-                FillColor = "rgba(57,135,229,0.07)",
+                // без заливки между линиями: она перекидывается через годы,
+                // где суточных максимумов нет, и рисует несуществующий размах
                 Line = new Plotly.Blazor.Traces.ScatterLib.Line { Color = Blue, Width = 2 }
             }
         };
@@ -927,7 +931,7 @@ else
     {
         var records = data
             .GroupBy(r => r.Month)
-            .Select(g => (g.Key, Max: g.Max(r => r.TempMaxC ?? -100), Min: g.Min(r => r.TempMinC ?? 100)))
+            .Select(g => (g.Key, Max: MaxOrNull(g, r => r.TempMaxC), Min: MinOrNull(g, r => r.TempMinC)))
             .OrderBy(x => x.Key)
             .ToList();
 
@@ -938,10 +942,22 @@ else
         };
     }
 
-    private static Scatter MonthLine(IEnumerable<double> values, string name, string color) => new()
+    private static double? MaxOrNull(IEnumerable<WeatherRecord> group, Func<WeatherRecord, double?> pick)
+    {
+        var values = group.Select(pick).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+        return values.Count > 0 ? values.Max() : null;
+    }
+
+    private static double? MinOrNull(IEnumerable<WeatherRecord> group, Func<WeatherRecord, double?> pick)
+    {
+        var values = group.Select(pick).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+        return values.Count > 0 ? values.Min() : null;
+    }
+
+    private static Scatter MonthLine(IEnumerable<double?> values, string name, string color) => new()
     {
         X = Months.Cast<object>().ToList(),
-        Y = values.Select(v => (object)Math.Round(v, 1)).ToList(),
+        Y = values.Select(v => (object?)(v is null ? null : Math.Round(v.Value, 1))).ToList()!,
         Mode = Plotly.Blazor.Traces.ScatterLib.ModeFlag.Lines | Plotly.Blazor.Traces.ScatterLib.ModeFlag.Markers,
         Name = name,
         HoverTemplate = "%{y:.1f} °C",
@@ -957,11 +973,11 @@ else
     private void BuildMonthlyClimateChart(List<WeatherRecord> data)
     {
         var climate = DataService.GetMonthlyClimate(data).ToList();
-        var maxLine = MonthLine(climate.Select(x => x.AvgMax), "Средний максимум", Red);
-        var minLine = MonthLine(climate.Select(x => x.AvgMin), "Средний минимум", Blue);
+        var maxLine = MonthLine(climate.Select(x => (double?)x.AvgMax), "Средний максимум", Red);
+        var minLine = MonthLine(climate.Select(x => (double?)x.AvgMin), "Средний минимум", Blue);
         minLine.Fill = Plotly.Blazor.Traces.ScatterLib.FillEnum.ToNextY;
         minLine.FillColor = "rgba(255,255,255,0.05)";
-        var meanLine = MonthLine(climate.Select(x => x.Avg), "Среднее", Ink2);
+        var meanLine = MonthLine(climate.Select(x => (double?)x.Avg), "Среднее", Ink2);
 
         _monthlyClimateData = new List<ITrace> { maxLine, minLine, meanLine };
     }
